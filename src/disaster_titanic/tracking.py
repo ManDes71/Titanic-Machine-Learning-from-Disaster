@@ -4,15 +4,18 @@ Runs are stored in `mlflow.db` (SQLite) and their artifacts in `mlruns/`, both a
 repository root whatever the current directory. Browse them with:
 
     uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+
+Rule: commit before running an experiment, so that its run points to the exact code.
 """
 
 import subprocess
+from pathlib import Path
 
 import mlflow
 import numpy as np
 from mlflow.tracking import MlflowClient
 
-from disaster_titanic.cv import FOLDS_PATH, OOF_DIR
+from disaster_titanic.cv import FOLDS_PATH, OOF_DIR, CVResult
 from disaster_titanic.data import REPO_ROOT
 
 TRACKING_URI = f"sqlite:///{REPO_ROOT / 'mlflow.db'}"
@@ -35,80 +38,89 @@ def setup_tracking(experiment_name: str = EXPERIMENT_NAME) -> str:
     return experiment_id
 
 
-def git_tags() -> dict:
-    """Version of the code: current commit and whether uncommitted changes exist.
+def _git(*args) -> str:
+    return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout
 
-    Sets `mlflow.source.git.commit` (shown by the MLflow UI) and `git_dirty` ("true" when
-    files differ from the commit, so the run may not be reproducible from the commit alone).
-    Returns an empty dict outside a git repository.
+
+def log_git_state() -> None:
+    """Log the state of the code in the active run.
+
+    - tags `mlflow.source.git.commit` (shown by the MLflow UI) and `git_commit` (short hash);
+    - tag `git_dirty`: "true" when `git status --porcelain` is not empty, untracked files
+      included (`git diff HEAD` alone misses a new file that was never committed);
+    - artifacts `git/git_diff.patch` and `git/git_untracked.txt` when there are changes,
+      to rebuild the exact code of the run.
+    Outside a git repository, only sets `git_dirty` to "unknown".
     """
-    def git(*args):
-        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
-
     try:
-        commit = git("rev-parse", "HEAD")
-        dirty = bool(git("status", "--porcelain"))
+        commit = _git("rev-parse", "HEAD").strip()
+        status = _git("status", "--porcelain")
+        diff = _git("diff", "HEAD")
+        untracked = _git("ls-files", "--others", "--exclude-standard")
     except (OSError, subprocess.CalledProcessError):
-        return {}
-    return {"mlflow.source.git.commit": commit, "git_commit": commit[:7], "git_dirty": str(dirty).lower()}
+        mlflow.set_tag("git_dirty", "unknown")
+        return
+    mlflow.set_tags({
+        "mlflow.source.git.commit": commit,
+        "git_commit": commit[:7],
+        "git_dirty": str(bool(status.strip())).lower(),
+    })
+    if diff:
+        mlflow.log_text(diff, "git/git_diff.patch")
+    if untracked:
+        mlflow.log_text(untracked, "git/git_untracked.txt")
 
 
 def log_cv_run(
     run_name: str,
-    scores: np.ndarray,
-    n_repeats: int,
-    n_splits: int,
+    result: CVResult,
     params: dict | None = None,
     features: list[str] | None = None,
     tags: dict | None = None,
-    oof: np.ndarray | None = None,
-    test_pred: np.ndarray | None = None,
 ) -> str:
-    """Log the fold scores of a repeated cross-validation as one MLflow run.
+    """Log a `CVResult` (see `cv.run_cv`) as one MLflow run and return its run id.
 
-    `scores` are in the order of `RepeatedStratifiedKFold` (repetition by repetition).
-    Logs `cv_mean`, `cv_std_repetitions` (std of the per-repetition means, the one used
-    to judge a difference between variants), `cv_std_folds`, and one `cv_repetition`
-    value per repetition, plus the git commit of the code (see `git_tags`). `oof` and `test_pred` (see `cv.CVResult`) are saved as
-    `oof/<run_name>_oof.npy` and `oof/<run_name>_test.npy` and attached to the run
-    (artifact folder `predictions`). Returns the run id, needed to add the Kaggle score later.
+    Logs the git state (`log_git_state`), params, features, `cv_mean`, `cv_std_repetitions`
+    (spread of the per-repetition means, the one that matters for paired comparisons),
+    `cv_std_folds` (for information only, never decide with it), `duration_s`, one
+    `cv_repetition` value per repetition, and the out-of-fold and test predictions, saved as
+    `oof/<run_name>_oof.npy` / `oof/<run_name>_test.npy` and attached to the run (artifact
+    folder `predictions`). The run id is needed to add the submission and the Kaggle score.
     """
-    scores = np.asarray(scores)
-    per_repetition = scores.reshape(n_repeats, n_splits).mean(axis=1)
+    n_repeats, n_splits = result.scores.shape
     with mlflow.start_run(run_name=run_name) as run:
-        mlflow.log_params({"n_splits": n_splits, "n_repeats": n_repeats, **(params or {})})
+        log_git_state()
+        mlflow.log_params({"n_splits": n_splits, "n_repeats": n_repeats, "folds_file": FOLDS_PATH.name,
+                           **(params or {})})
         if features is not None:
             mlflow.log_param("features", ", ".join(features))
             mlflow.log_param("n_features", len(features))
         mlflow.log_metrics({
-            "cv_mean": float(scores.mean()),
-            "cv_std_repetitions": float(per_repetition.std()),
-            "cv_std_folds": float(scores.std()),
+            "cv_mean": result.mean,
+            "cv_std_repetitions": result.std_repetitions,
+            "cv_std_folds": float(result.scores.std()),
+            "duration_s": float(result.duration),
         })
-        for step, value in enumerate(per_repetition):
+        for step, value in enumerate(result.per_repeat):
             mlflow.log_metric("cv_repetition", float(value), step=step)
-        mlflow.set_tags({**git_tags(), **(tags or {})})
-        mlflow.log_param("folds_file", FOLDS_PATH.name)
+        mlflow.set_tags(tags or {})
         OOF_DIR.mkdir(exist_ok=True)
-        for suffix, values in (("oof", oof), ("test", test_pred)):
-            if values is not None:
-                path = OOF_DIR / f"{run_name}_{suffix}.npy"
-                np.save(path, values)
-                mlflow.log_artifact(str(path), artifact_path="predictions")
+        for suffix, values in (("oof", result.oof), ("test", result.test)):
+            path = OOF_DIR / f"{run_name}_{suffix}.npy"
+            np.save(path, values)
+            mlflow.log_artifact(str(path), artifact_path="predictions")
     return run.info.run_id
 
 
-def log_submission(run_id: str, path) -> None:
+def log_submission(run_id: str, path: Path) -> None:
     """Attach a submission file to its run (artifact) and tag the run with the file name."""
-    mlflow.set_tracking_uri(TRACKING_URI)
-    client = MlflowClient()
+    client = MlflowClient(TRACKING_URI)
     client.log_artifact(run_id, str(path), artifact_path="submission")
-    client.set_tag(run_id, "submission", path.name)
+    client.set_tag(run_id, "submission", Path(path).name)
 
 
 def log_lb_score(run_id: str, score: float) -> None:
     """Add the public leaderboard score of a submitted run (metric and tag `lb_public`)."""
-    mlflow.set_tracking_uri(TRACKING_URI)
-    client = MlflowClient()
+    client = MlflowClient(TRACKING_URI)
     client.log_metric(run_id, "lb_public", score)
     client.set_tag(run_id, "lb_public", str(score))
