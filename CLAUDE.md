@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Solution pour la compétition Kaggle « Titanic - Machine Learning from Disaster ». Le dépôt est orienté notebooks (`notebooks/`), appuyé par un petit package d'utilitaires réutilisables (`src/disaster_titanic/`). La documentation et les notebooks sont rédigés en français.
+
+## Commandes
+
+Dépendances gérées avec [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`, Python 3.11). Aucun lint ni aucune suite de tests n'est configuré.
+
+```bash
+uv sync                      # installe runtime + groupe dev (jupyter, ipykernel) dans .venv
+uv run jupyter lab           # travailler dans notebooks/
+uv run python -c "from disaster_titanic.data import load_train; print(load_train().head())"
+uv add <pkg>                 # ajouter une dépendance (uv add --group dev <pkg> pour l'outillage notebook)
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db   # consulter les runs (depuis la racine)
+```
+
+Ne pas modifier `pyproject.toml` à la main pour les dépendances : passer par `uv add` pour garder `uv.lock` synchronisé.
+
+Vérifier un notebook de bout en bout sans ouvrir Jupyter (c'est le moyen de « tester » un changement) :
+
+```bash
+uv run jupyter nbconvert --to notebook --execute notebooks/02_baseline.ipynb --output-dir /tmp --output out.ipynb
+```
+
+Après avoir édité un `.ipynb` hors de Jupyter, le normaliser pour ajouter les IDs de cellules manquants :
+
+```bash
+uv run python -c "
+import nbformat
+nb = nbformat.read('notebooks/<name>.ipynb', as_version=4)
+nbformat.validator.normalize(nb)
+nbformat.write(nb, 'notebooks/<name>.ipynb')
+"
+```
+
+## Architecture
+
+Le package `disaster_titanic` est installé en mode éditable, donc importable depuis les notebooks sans manipuler `sys.path`.
+
+- `cv.py` fixe les plis : `load_folds` lit `folds.csv` à la racine (numéro de pli de chaque passager pour chacune des 10 répétitions ; généré une fois avec `RepeatedStratifiedKFold(5, 10, 42)` s'il manque, à versionner, ne pas le régénérer sans raison). `run_cv(pipeline, X, y, X_test, folds)` évalue sur ces plis et renvoie `scores` (précision par pli, répétition par répétition), `oof` (probabilités hors pli, 891 × 10) et `test` (moyenne des 50 modèles de pli). Tout nouveau modèle ou variante doit passer par `run_cv` pour que les prédictions hors pli soient comparables et mélangeables.
+- `tracking.py` gère le suivi MLflow : base `mlflow.db` (SQLite) et artefacts `mlruns/` à la racine, expérience `titanic`. `02_baseline.ipynb` appelle `setup_tracking()`, crée un run par modèle avec `log_cv_run` (scores de la CV répétée, paramètres, features, tag `experiment` à changer pour chaque variante testée, prédictions hors pli et test jointes au run et copiées dans `oof/<run>_oof.npy` / `oof/<run>_test.npy`), attache la soumission au run du meilleur modèle (`log_submission`). Le score Kaggle s'ajoute après coup avec `log_lb_score(run_id, score)`. Chaque expérience a aussi sa ligne dans le journal de `NOTES.md`.
+
+- `data.py` résout `data/` depuis `REPO_ROOT` (deux parents au-dessus du fichier). Les chargeurs fonctionnent donc quel que soit le répertoire courant. `submission.py` réutilise `REPO_ROOT` pour écrire dans `submissions/`.
+- `features.py` contient des transformations sans cible, appliquées sur train et test avant le découpage (`add_name_parts` appelle `add_title` et produit `Surname`, requis par `GroupSurvival`). `add_group_size` et `add_fare_per_person` prennent train et test ensemble pour compter la taille réelle de chaque groupe ou ticket (`Fare` est le prix du ticket entier, partagé par ses passagers). Le groupe est défini une seule fois par `GROUP_COLUMNS`, que `transformers.py` importe. `add_ticket_group` forme un second type de groupe : tickets identiques ou consécutifs (même préfixe normalisé, même classe), plafonné à 11 passagers.
+- `transformers.py` contient les features qui dépendent de la cible, sous forme de transformateurs scikit-learn. `GroupSurvival` calcule la survie des autres membres du groupe `Surname` + `Pclass` + `Ticket`. Son `fit_transform` exclut chaque ligne de ses propres statistiques (leave-one-out), alors que `transform` utilise les statistiques complètes apprises au `fit`. Ses paramètres `columns` et `prefix` permettent d'enchaîner plusieurs instances sur des groupes différents (`TicketGroup*` a été testé ainsi puis écarté du baseline).
+- `notebooks/02_baseline.ipynb` montre le flux complet : features de `features.py` → `Pipeline([GroupSurvival, ColumnTransformer, classifieur])` → comparaison de modèles (logreg, random forest, XGBoost, CatBoost) avec `run_cv` sur les plis de `folds.csv` (5 plis × 10 répétitions ; un seul découpage est trop bruité pour comparer des variantes, juger les écarts sur `std_repetitions`) → réentraînement du meilleur sur tout le train → `make_submission()`. Les colonnes d'entrée doivent inclure les clés de groupe (`Surname`, `Ticket`), mais pas les colonnes `*Survival` et `*Count` que `GroupSurvival` crée (liste `CREATED_IN_PIPELINE`).
+
+## Conventions
+
+- `data/` est en lecture seule : ne jamais écraser les CSV Kaggle.
+- Les fonctions de `features.py` ne mutent jamais leur entrée. Elles font un `.copy()` et retournent un nouveau DataFrame, pour que les cellules restent relançables dans n'importe quel ordre.
+- Toute feature calculée à partir de `Survived` doit être un transformateur dans `transformers.py`, placé en tête d'un `Pipeline` passé à la validation croisée. Ne jamais la calculer sur tout `train.csv` avant le découpage en plis (fuite de données).
+- Le prétraitement (imputation, standardisation, one-hot) reste dans le pipeline pour être ajusté à chaque pli.
+- Les notebooks importent depuis `disaster_titanic.*` au lieu de redéfinir le code. Ne promouvoir du code vers `src/` que lorsqu'il est réutilisé par plusieurs notebooks.
+- Fixer les graines avec `RANDOM_STATE = 42`.
+- `submissions/*.csv` et `exports/` (données du modèle exportées par la dernière section de `02_baseline.ipynb`, CSV au format français pour Power BI), `mlflow.db`, `mlruns/` et `oof/` sont ignorés par git (`folds.csv`, lui, est versionné). Les dossiers `catboost_info/` sont des artefacts d'entraînement générés par CatBoost.
