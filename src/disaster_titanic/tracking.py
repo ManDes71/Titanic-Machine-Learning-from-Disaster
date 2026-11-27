@@ -77,8 +77,11 @@ def log_cv_run(
     params: dict | None = None,
     features: list[str] | None = None,
     tags: dict | None = None,
+    metrics: dict | None = None,
 ) -> str:
     """Log a `CVResult` (see `cv.run_cv`) as one MLflow run and return its run id.
+
+    `metrics` adds extra values, e.g. the paired gain against the reference.
 
     Logs the git state (`log_git_state`), params, features, `cv_mean`, `cv_std_repetitions`
     (spread of the per-repetition means, the one that matters for paired comparisons),
@@ -100,6 +103,7 @@ def log_cv_run(
             "cv_std_repetitions": result.std_repetitions,
             "cv_std_folds": float(result.scores.std()),
             "duration_s": float(result.duration),
+            **(metrics or {}),
         })
         for step, value in enumerate(result.per_repeat):
             mlflow.log_metric("cv_repetition", float(value), step=step)
