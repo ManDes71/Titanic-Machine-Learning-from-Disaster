@@ -6,6 +6,8 @@ repository root whatever the current directory. Browse them with:
     uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
 """
 
+import subprocess
+
 import mlflow
 import numpy as np
 from mlflow.tracking import MlflowClient
@@ -33,6 +35,24 @@ def setup_tracking(experiment_name: str = EXPERIMENT_NAME) -> str:
     return experiment_id
 
 
+def git_tags() -> dict:
+    """Version of the code: current commit and whether uncommitted changes exist.
+
+    Sets `mlflow.source.git.commit` (shown by the MLflow UI) and `git_dirty` ("true" when
+    files differ from the commit, so the run may not be reproducible from the commit alone).
+    Returns an empty dict outside a git repository.
+    """
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        commit = git("rev-parse", "HEAD")
+        dirty = bool(git("status", "--porcelain"))
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    return {"mlflow.source.git.commit": commit, "git_commit": commit[:7], "git_dirty": str(dirty).lower()}
+
+
 def log_cv_run(
     run_name: str,
     scores: np.ndarray,
@@ -49,7 +69,7 @@ def log_cv_run(
     `scores` are in the order of `RepeatedStratifiedKFold` (repetition by repetition).
     Logs `cv_mean`, `cv_std_repetitions` (std of the per-repetition means, the one used
     to judge a difference between variants), `cv_std_folds`, and one `cv_repetition`
-    value per repetition. `oof` and `test_pred` (see `cv.CVResult`) are saved as
+    value per repetition, plus the git commit of the code (see `git_tags`). `oof` and `test_pred` (see `cv.CVResult`) are saved as
     `oof/<run_name>_oof.npy` and `oof/<run_name>_test.npy` and attached to the run
     (artifact folder `predictions`). Returns the run id, needed to add the Kaggle score later.
     """
@@ -67,7 +87,7 @@ def log_cv_run(
         })
         for step, value in enumerate(per_repetition):
             mlflow.log_metric("cv_repetition", float(value), step=step)
-        mlflow.set_tags(tags or {})
+        mlflow.set_tags({**git_tags(), **(tags or {})})
         mlflow.log_param("folds_file", FOLDS_PATH.name)
         OOF_DIR.mkdir(exist_ok=True)
         for suffix, values in (("oof", oof), ("test", test_pred)):
