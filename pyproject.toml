@@ -1,7 +1,7 @@
 [project]
 name = "disaster-titanic"
 version = "0.1.0"
-description = "Add your description here"
+description = "Prédire la survie des passagers du Titanic (Kaggle) avec des décisions fiables sur un petit jeu de données : features de groupe, validation croisée répétée, comparaisons appariées, suivi MLflow."
 authors = [
     { name = "Manuel Desplanches" }
 ]
