@@ -27,17 +27,21 @@ Le mode « bruit dominant » du skill est actif : les gains entre variantes (0,3
 
 CV : précision moyenne en 5 plis × 10 répétitions. Gain apparié : différence avec la référence répétition par répétition, ± erreur type ; « * » = significatif. McNemar : b = passagers que seule la référence classe bien, c = ceux que seule la variante classe bien.
 
-Depuis le 2026-11-27, chaque exécution de `02_baseline.ipynb` crée un run MLflow par modèle (expérience `titanic`, tag `experiment` = variante testée), avec le commit du code, ses prédictions hors pli et test. Les lignes antérieures au 2026-11-28 n'ont ni commit ni gain apparié enregistrés (variantes testées par scripts, avant git). Interface : `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+Chaque exécution de `02_baseline.ipynb` (modèles) et `03_variantes.ipynb` (variantes de features) crée un run MLflow par modèle ou variante (expérience `titanic`, tag `experiment`), avec le commit du code, ses prédictions hors pli et test. Les variantes testées les 25-26 novembre par des scripts, avant git, ont été rejouées le 2026-11-28 dans `03_variantes.ipynb` (commit `cb4b021`) ; leur date est celle du premier test, leur LB celui de la soumission d'origine. Interface : `uv run mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 | Run | Date | Commit | Changement testé | CV moyen | Gain apparié ± erreur type | McNemar b / c | LB public | Gardé ? |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | gender_submission | 2026-11-27 | — | Femmes survivent, hommes meurent (fichier Kaggle) | — | — | — | 0,76555 | Plancher |
-| baseline_catboost | 2026-11-25 | — | Prétraitement simple, sans features de groupe | — | — | — | 0,76076 | Non |
-| baseline_group v1 | 2026-11-25 | — | + `GroupSurvival` / `GroupCount` (survie du groupe dans les plis) | 0,848 (1 découpage) | — | — | 0,78229 | Remplacé |
-| GroupSize seul | 2026-11-26 | — | `GroupSize` (train + test) à la place de `GroupCount` | 0,838 | — | — | 0,77751 | Non |
-| `group_size_count_catboost` | 2026-11-26 | `58e4ade` (relancé le 2026-11-28) | `GroupSize` + `GroupCount` | 0,840 | référence | référence | **0,78947** | **Oui (référence)** |
-| FarePerPerson | 2026-11-26 | — | Prix par personne en plus de `Fare` | 0,843 | — | — | 0,77751 | Non |
-| HasCabin | 2026-11-26 | — | Indicateur cabine connue (brut / propagé par ticket) | 0,837 | — | — | — | Non |
-| TicketGroup (logreg) | 2026-11-26 | — | Groupes de tickets consécutifs plafonnés à 11 ; logreg devient le meilleur modèle (CV 0,844) | 0,840 (CatBoost) | — | — | 0,77751 (logreg) | Non |
-| `group_size_count_logreg` | 2026-11-28 | `58e4ade` | Régression logistique au lieu de CatBoost, mêmes features | 0,835 | −0,53 ± 0,15 * | 40 / 30 | — | Non |
-| `seuil_imbrique_catboost` | 2026-11-28 | `58e4ade` | Seuil de décision choisi sur les autres plis (grille 0,30–0,70) au lieu de 0,5 | 0,840 | −0,07 ± 0,14 | — | — | Non (0,5 gardé) |
+| baseline_catboost | 2026-11-25 | — | Prétraitement simple, sans features de groupe (code non conservé) | — | — | — | 0,76076 | Non |
+| `variante_sans_groupe` | 2026-11-25 | `cb4b021` | Référence sans aucune feature de groupe (proche de baseline_catboost) | 0,835 | −0,49 ± 0,17 * | 19 / 16 | — | Non |
+| `variante_sans_group_size` | 2026-11-25 | `cb4b021` | `GroupSurvival` + `GroupCount` sans `GroupSize` (comme baseline_group v1, évalué alors sur 1 seul découpage : 0,848) | 0,840 | +0,01 ± 0,11 | 14 / 9 | 0,78229 (v1, code différent) | Remplacé ; `GroupSize` n'apporte rien (0 prédiction test différente) |
+| `variante_group_size_seul` | 2026-11-26 | `cb4b021` | `GroupSize` à la place de `GroupCount` | 0,838 | −0,23 ± 0,10 | 11 / 11 | 0,77751 | Non |
+| `group_size_count_catboost` | 2026-11-26 | `98a612b` (relancé le 2026-11-28) | `GroupSize` + `GroupSurvival` + `GroupCount` | 0,840 | référence | référence | **0,78947** | **Oui (référence)** |
+| `variante_fare_per_person_seul` | 2026-11-26 | `cb4b021` | `FarePerPerson` à la place de `Fare` | 0,835 | −0,49 ± 0,24 | 30 / 17 | — | Non |
+| `variante_fare_per_person` | 2026-11-26 | `cb4b021` | `FarePerPerson` en plus de `Fare` | 0,841 | +0,09 ± 0,21 | 17 / 16 | 0,77751 | Non |
+| `variante_has_cabin` | 2026-11-26 | `cb4b021` | Indicateur cabine connue du passager | 0,837 | −0,36 ± 0,16 * | 19 / 9 | — | Non |
+| `variante_has_cabin_ticket` | 2026-11-26 | `cb4b021` | Cabine connue pour au moins un passager du ticket | 0,837 | −0,29 ± 0,14 | 17 / 8 | — | Non |
+| `variante_ticket_group` | 2026-11-26 | `cb4b021` | Groupes de tickets consécutifs (`TicketGroupSize` + second `GroupSurvival`), CatBoost | 0,840 | −0,04 ± 0,17 | 24 / 19 | — | Non |
+| `variante_ticket_group_logreg` | 2026-11-26 | `cb4b021` | Groupes de tickets consécutifs, régression logistique (+0,94 ± 0,14 * sur la logreg sans eux) | 0,844 | +0,41 ± 0,17 * (limite : seuil 0,40) | 34 / 34 | 0,77751 | Non tranché : écart LB (5 passagers) sous le bruit de différence (2,7 pts) ; candidat pour un mélange avec CatBoost |
+| `group_size_count_logreg` | 2026-11-28 | `98a612b` | Régression logistique au lieu de CatBoost, mêmes features | 0,835 | −0,53 ± 0,15 * | 40 / 30 | — | Non |
+| `seuil_imbrique_catboost` | 2026-11-28 | `98a612b` | Seuil de décision choisi sur les autres plis (grille 0,30–0,70) au lieu de 0,5 | 0,840 | −0,07 ± 0,14 | — | — | Non (0,5 gardé) |
