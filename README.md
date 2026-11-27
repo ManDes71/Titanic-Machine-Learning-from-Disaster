@@ -8,6 +8,7 @@
 ![CatBoost](https://img.shields.io/badge/model-CatBoost-FFCC00)
 ![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2?logo=mlflow&logoColor=white)
 ![Statut](https://img.shields.io/badge/statut-en%20cours-yellow)
+![Licence](https://img.shields.io/badge/licence-MIT-green)
 
 ## Contexte
 
@@ -121,6 +122,6 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 
 ## Licence et auteur
 
-Pas encore de licence : elle est à choisir avant de rendre le dépôt public.
+Code sous licence [MIT](LICENSE). Les données Kaggle n'en font pas partie : elles restent soumises aux règles de la compétition.
 
 Manuel Desplanches, de la data science et du MLOps vers le Data Product Management. Blog : [aventuresdata.com](https://aventuresdata.com).
