@@ -18,7 +18,7 @@ Le projet traite donc ce challenge comme un problème produit : **comment savoir
 
 ## Ce que fait le projet
 
-- **Exploite les groupes de voyageurs.** Les familles et les compagnons de voyage partagent souvent le même sort. Le projet calcule le taux de survie des *autres* membres du groupe de chaque passager, sans laisser le modèle voir sa propre réponse (leave-one-out, recalculé dans chaque pli).
+- **Exploite les groupes de voyageurs.** Les familles partagent souvent le même sort, surtout les femmes et les enfants. Le modèle de référence est une régression logistique de 5 variables : le sexe, la classe, le titre, et deux exceptions à « les femmes survivent, les hommes non » : une femme dont toutes les autres femmes et tous les enfants du groupe sont morts, un garçon dont ils ont tous survécu. Ces exceptions sont calculées sans laisser le modèle voir sa propre réponse (leave-one-out, recalculé dans chaque pli).
 - **Évalue chaque idée sur une base stable.** On fait une validation croisée répétée (5 plis × 10 répétitions), avec des plis fixés dans un fichier : tous les modèles et toutes les variantes sont comparés sur les mêmes découpages.
 - **Décide avec des tests statistiques plutôt qu'au score affiché.**
   - Une variante n'est gardée que si son gain sur la référence, mesuré répétition par répétition, dépasse nettement son erreur type. Un test de McNemar complète l'analyse.
@@ -33,9 +33,10 @@ CSV Kaggle ──► features.py (features sans cible, calculées sur train + te
                  │
                  ▼
      Pipeline scikit-learn, réajusté dans chaque pli :
-     GroupSurvival (survie du groupe, leave-one-out)
-       → imputation + standardisation + one-hot
-       → CatBoost (ou régression logistique, XGBoost, random forest)
+     référence : WCGGroupSurvival (sort des femmes et enfants du groupe, leave-one-out)
+       → one-hot (sexe, classe, titre) + deux exceptions → régression logistique
+     repères : GroupSurvival → imputation + standardisation + one-hot
+       → CatBoost, XGBoost, random forest
                  │
      run_cv sur folds.csv (5 × 10) ──► prédictions hors pli + test
                  │
@@ -93,42 +94,46 @@ Une nouvelle idée suit toujours le même circuit :
 
 ## Lexique des colonnes
 
-Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI (`exports/donnees_modele.csv`, écrit par la dernière section de `02_baseline.ipynb`). La colonne « Modèle » indique si la référence CatBoost l'utilise.
+Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI (`exports/donnees_modele.csv`, écrit par la dernière section de `02_baseline.ipynb`). La colonne « Référence » indique si le modèle de référence (régression logistique WCG) l'utilise ; « CatBoost » signale les colonnes qu'utilise l'ancienne référence CatBoost, gardée comme repère.
 
 ### Colonnes d'origine (CSV Kaggle)
 
-| Colonne | Signification | Modèle |
+| Colonne | Signification | Référence |
 | --- | --- | --- |
 | `PassengerId` | Identifiant du passager : 1 à 891 pour le train, 892 à 1309 pour le test | Non |
 | `Survived` | Cible : 1 = a survécu, 0 = décédé. Absente du test | Cible |
 | `Pclass` | Classe du billet : 1, 2 ou 3 | Oui |
 | `Name` | Nom complet, au format « Nom, Titre. Prénoms (nom de jeune fille) "surnom" » | Via `Surname` et `Title` |
 | `Sex` | Sexe : `male` ou `female` | Oui |
-| `Age` | Âge en années, fractionnaire pour les bébés ; manquant pour 20 % des passagers, imputé par la médiane dans le pipeline | Oui |
-| `SibSp` | Nombre de frères, sœurs et conjoints à bord | Oui |
-| `Parch` | Nombre de parents et d'enfants à bord | Oui |
+| `Age` | Âge en années, fractionnaire pour les bébés ; manquant pour 20 % des passagers, imputé par la médiane dans le pipeline | Non (CatBoost : oui) |
+| `SibSp` | Nombre de frères, sœurs et conjoints à bord | Non (CatBoost : oui) |
+| `Parch` | Nombre de parents et d'enfants à bord | Non (CatBoost : oui) |
 | `Ticket` | Numéro du billet, parfois avec un préfixe (`PC`, `STON/O2.`…) ; un même billet peut couvrir plusieurs passagers, de noms différents | Via les groupes |
-| `Fare` | Prix **du billet entier** en livres sterling (et non de la place), converti en décimal depuis les livres, shillings et pence ; 0 pour quelques invités et employés de compagnies maritimes | Oui |
+| `Fare` | Prix **du billet entier** en livres sterling (et non de la place), converti en décimal depuis les livres, shillings et pence ; 0 pour quelques invités et employés de compagnies maritimes | Non (CatBoost : oui) |
 | `Cabin` | Numéro(s) de cabine, par exemple `C85` ou `C23 C25 C27` ; manquant pour 77 % des passagers du train, surtout connu en 1ʳᵉ classe | Non |
-| `Embarked` | Port d'embarquement : `S` = Southampton, `C` = Cherbourg, `Q` = Queenstown | Oui |
+| `Embarked` | Port d'embarquement : `S` = Southampton, `C` = Cherbourg, `Q` = Queenstown | Non (CatBoost : oui) |
 
-### Colonnes construites (`features.py`, `transformers.py`)
+### Colonnes construites (`features.py`, `transformers.py`, `wcg.py`)
 
-| Colonne | Signification | Modèle |
+| Colonne | Signification | Référence |
 | --- | --- | --- |
 | `Jeu` | `train` ou `test` (export seulement) | Non |
 | `Surname` | Nom de famille, la partie de `Name` avant la virgule | Clé de groupe |
 | `Title` | Titre extrait de `Name` : `Mr`, `Mrs`, `Miss`, `Master` (garçon), ou `Rare` (Dr, Rev, Col, Lady…) ; `Mlle` et `Ms` deviennent `Miss`, `Mme` devient `Mrs` | Oui |
-| `FamilySize` | `SibSp` + `Parch` + 1 | Oui |
-| `IsAlone` | 1 si `FamilySize` = 1 | Oui |
+| `FamilySize` | `SibSp` + `Parch` + 1 | Non (CatBoost : oui) |
+| `IsAlone` | 1 si `FamilySize` = 1 | Non (CatBoost : oui) |
 | `Group` | Identifiant du groupe : nom de famille, classe et billet (`Surname_Pclass_Ticket`) | Clé de groupe |
 | `GroupSize` | Nombre de passagers du groupe, comptés sur train + test | Non (retiré le 2026-11-28 : sans effet mesurable) |
-| `GroupSurvival` | Taux de survie des **autres** membres du groupe vus à l'entraînement ; le taux global (0,38) si aucun n'est connu. Calculé dans chaque pli, en excluant le passager lui-même | Oui |
-| `GroupCount` | Nombre d'autres membres du groupe vus à l'entraînement, c'est-à-dire le nombre de valeurs sur lequel repose `GroupSurvival` | Oui |
+| `GroupSurvival` | Taux de survie des **autres** membres du groupe vus à l'entraînement ; le taux global (0,38) si aucun n'est connu. Calculé dans chaque pli, en excluant le passager lui-même | Non (CatBoost : oui) |
+| `GroupCount` | Nombre d'autres membres du groupe vus à l'entraînement, c'est-à-dire le nombre de valeurs sur lequel repose `GroupSurvival` | Non (CatBoost : oui) |
+| `WCGCount` | Nombre d'autres **femmes et garçons** (`Master`) du groupe vus à l'entraînement ; les hommes adultes ne comptent pas (`wcg.py`) | Non |
+| `WCGSurvival` | Taux de survie de ces autres femmes et garçons ; vide s'il n'y en a aucun | Non |
+| `WCGWomanAllDied` | 1 pour une femme dont toutes les autres femmes et tous les garçons connus du groupe sont morts | Oui |
+| `WCGBoyAllSurvived` | 1 pour un garçon dont toutes les autres femmes et tous les garçons connus du groupe ont survécu | Oui |
 
 ### Colonnes d'analyse (export seulement, testées ou descriptives)
 
-| Colonne | Signification | Modèle |
+| Colonne | Signification | Référence |
 | --- | --- | --- |
 | `TicketCount` | Nombre de passagers sur le même billet, train + test | Non |
 | `FarePerPerson` | `Fare` / `TicketCount` : le prix ramené par personne (testé puis écarté) | Non |
@@ -153,9 +158,11 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | Soumission triviale : les femmes survivent, les hommes non | — | 0,76555 |
 | Régression logistique, mêmes features | 0,835 | — |
 | CatBoost avec features de groupe, dont `GroupSize` | 0,840 | **0,78947** |
-| **CatBoost avec features de groupe, sans `GroupSize` (référence actuelle)** | **0,840** | 0,78229 |
+| CatBoost avec features de groupe, sans `GroupSize` | 0,840 | 0,78229 |
+| Règle « femmes et enfants » seule, sans modèle | 0,837 | 0,79425 |
+| **Régression logistique WCG : sexe, classe, titre et deux exceptions (référence actuelle)** | **0,841** | **0,79425** |
 
-Les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 point en validation croisée. Plusieurs idées intuitives ont été écartées parce que leur effet n'était pas démontrable, ou était négatif :
+Presque tout le signal tient au sexe et au sort du groupe femmes-enfants : une règle de deux exceptions fait 0,837 en validation croisée, et une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point). C'est elle qui sert de référence depuis le 2026-11-28 : à performance égale, le modèle le plus simple. Pour CatBoost, les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 point en validation croisée. Plusieurs idées intuitives ont été écartées parce que leur effet n'était pas démontrable, ou était négatif :
 - le prix par personne ;
 - l'indicateur de cabine connue ;
 - un seuil de décision autre que 0,5.
