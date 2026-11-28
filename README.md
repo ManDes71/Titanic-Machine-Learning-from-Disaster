@@ -74,6 +74,7 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) | Chaque idée de feature comparée à la référence, avec un run MLflow par variante |
 | [`04_melange.ipynb`](notebooks/04_melange.ipynb) | Mélange de modèles à poids fixé, jugé contre chacun de ses membres |
 | [`05_regression_prix.ipynb`](notebooks/05_regression_prix.ipynb) | Exploration hors compétition : régression du prix par personne, pour comprendre ce qui fixe `Fare` |
+| [`06_confirmation_plis.ipynb`](notebooks/06_confirmation_plis.ipynb) | Confirmation d'un gain limite sur un second jeu de plis indépendant |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -156,7 +157,7 @@ Les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 poi
 - l'indicateur de cabine connue ;
 - un seuil de décision autre que 0,5.
 
-Une variante, la régression logistique avec groupes de tickets, que le classement Kaggle semblait condamner, est en fait à égalité dans les marges de bruit. La mélanger avec CatBoost n'apporte rien : le mélange fait significativement moins bien qu'elle seule. Le détail est dans [NOTES.md](NOTES.md).
+Une variante, la régression logistique avec groupes de tickets, que le classement Kaggle semblait condamner, est en fait à égalité dans les marges de bruit. Elle semblait même battre CatBoost en validation croisée (+0,41 ± 0,17 point, juste au-dessus du seuil), mais ce gain disparaît sur un second jeu de plis indépendant (+0,05 ± 0,21) : il venait du découpage, après une dizaine de variantes essayées sur les mêmes plis. La mélanger avec CatBoost n'apporte rien non plus. Le détail est dans [NOTES.md](NOTES.md).
 
 ## Pour aller plus loin
 
@@ -166,7 +167,6 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- confirmer sur un second jeu de plis le gain limite de la régression logistique avec groupes de tickets sur CatBoost ;
 - retirer `GroupSize`, qui n'apporte rien ;
 - faire la veille des notebooks publics ;
 - faire une validation adversariale entre train et test.
