@@ -1,16 +1,21 @@
-"""Reference model: feature lists, preprocessing and pipeline shared by the notebooks.
+"""Reference model and CatBoost baseline shared by the notebooks.
 
-`02_baseline.ipynb` compares classifiers on this reference; `03_variantes.ipynb` changes one
-thing at a time (features, group definitions) and compares to it on the same folds.
+Since 2026-11-28 the reference is `make_reference()`: a logistic regression on sex, class, title
+and the two exceptions of the woman-child-group rule (see `wcg.py`), equal to CatBoost in repeated
+CV and best public leaderboard score (0.79425). The CatBoost pipeline (`NUMERIC`, `CATEGORICAL`,
+`make_pipeline`) stays as the baseline for the feature variants of `03_variantes.ipynb`.
 """
 
 from catboost import CatBoostClassifier
 from sklearn.compose import ColumnTransformer
+from sklearn.linear_model import LogisticRegression
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from disaster_titanic.features import GROUP_COLUMNS
 from disaster_titanic.transformers import GroupSurvival
+from disaster_titanic.wcg import WCGGroupSurvival
 
 RANDOM_STATE = 42
 N_SPLITS, N_REPEATS = 5, 10
@@ -78,6 +83,27 @@ def ticket_input_columns() -> list[str]:
 
 def make_ticket_logreg() -> Pipeline:
     """Logistic regression with consecutive-ticket groups (`variante_ticket_group_logreg`)."""
-    from sklearn.linear_model import LogisticRegression
-
     return make_pipeline(LogisticRegression(max_iter=1000), TICKET_NUMERIC, CATEGORICAL, ticket_group_steps())
+
+
+# Reference model (since 2026-11-28): logistic regression with the restricted WCG exceptions
+REFERENCE_CATEGORICAL = ["Sex", "Pclass", "Title"]
+REFERENCE_FLAGS = ["WCGWomanAllDied", "WCGBoyAllSurvived"]
+REFERENCE_FEATURES = REFERENCE_CATEGORICAL + REFERENCE_FLAGS
+# Input columns: sex, title and the group keys (surname, class, ticket) used by WCGGroupSurvival
+REFERENCE_INPUT = list(dict.fromkeys(["Sex", "Title"] + GROUP_COLUMNS))
+
+
+def make_reference() -> Pipeline:
+    """Reference model: `WCGGroupSurvival` (fitted in each fold), one-hot of sex, class and title,
+    the two WCG exceptions passed through, then a logistic regression.
+
+    `WCGWomanAllDied`: a woman whose group's other women and boys all died; `WCGBoyAllSurvived`:
+    a boy whose group's other women and boys all survived. Restricting the flags to women / boys
+    matters: an additive model fed the unrestricted `WCGAllSurvived` also saves adult men.
+    """
+    encode = ColumnTransformer([
+        ("cat", OneHotEncoder(handle_unknown="ignore"), REFERENCE_CATEGORICAL),
+        ("wcg", "passthrough", REFERENCE_FLAGS),
+    ])
+    return Pipeline([("wcg", WCGGroupSurvival()), ("prep", encode), ("clf", LogisticRegression(max_iter=1000))])
