@@ -58,3 +58,25 @@ def make_pipeline(clf, numeric=NUMERIC, categorical=CATEGORICAL, group_steps=Non
     if group_steps is None:
         group_steps = [("group", GroupSurvival())]
     return Pipeline([*group_steps, ("prep", make_preprocessor(numeric, categorical)), ("clf", clf)])
+
+
+# Consecutive-ticket groups (see features.add_ticket_group): a second GroupSurvival on TicketGroup
+TICKET_CREATED = ["TicketGroupSurvival", "TicketGroupCount"]
+TICKET_NUMERIC = NUMERIC + ["TicketGroupSize"] + TICKET_CREATED
+
+
+def ticket_group_steps() -> list:
+    """Group steps for the consecutive-ticket variant: surname group, then ticket group."""
+    return [("group", GroupSurvival()), ("ticket_group", GroupSurvival(columns=("TicketGroup",), prefix="TicketGroup"))]
+
+
+def ticket_input_columns() -> list[str]:
+    """Input columns of the consecutive-ticket variant (requires `add_ticket_group`)."""
+    return input_columns(TICKET_NUMERIC, CATEGORICAL, CREATED_IN_PIPELINE + TICKET_CREATED, GROUP_INPUT + ["TicketGroup"])
+
+
+def make_ticket_logreg() -> Pipeline:
+    """Logistic regression with consecutive-ticket groups (`variante_ticket_group_logreg`)."""
+    from sklearn.linear_model import LogisticRegression
+
+    return make_pipeline(LogisticRegression(max_iter=1000), TICKET_NUMERIC, CATEGORICAL, ticket_group_steps())
