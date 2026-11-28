@@ -29,7 +29,11 @@ class WCGGroupSurvival(BaseEstimator, TransformerMixin):
     - `<prefix>Survival`: their survival rate (NaN when `<prefix>Count` is 0, left to the model
       or to `fill_value`);
     - `<prefix>AllDied` / `<prefix>AllSurvived`: 1 when there is at least one such member and
-      all of them died / survived (the two exceptions of the WCG rule).
+      all of them died / survived, whoever the passenger is (adult men included);
+    - `<prefix>WomanAllDied` / `<prefix>BoyAllSurvived`: the same flags restricted to the people
+      the WCG rule applies them to (women for `AllDied`, boys for `AllSurvived`). An additive model
+      fed `AllSurvived` also applies it to adult men, who mostly died even when their women and
+      children survived (41 % survival in 1st class in train).
 
     `fit_transform` excludes a woman or boy from her/his own statistics (leave-one-out), so the
     model cannot read its own label; adult men are never in the statistics, so nothing to
@@ -62,6 +66,10 @@ class WCGGroupSurvival(BaseEstimator, TransformerMixin):
         out[f"{p}Survival"] = rate
         out[f"{p}AllDied"] = ((counts > 0) & (sums == 0)).astype(int)
         out[f"{p}AllSurvived"] = ((counts > 0) & (sums == counts)).astype(int)
+        female = (X["Sex"] == "female").to_numpy()
+        boy = (X["Title"] == "Master").to_numpy()
+        out[f"{p}WomanAllDied"] = (female & (out[f"{p}AllDied"].to_numpy() == 1)).astype(int)
+        out[f"{p}BoyAllSurvived"] = (boy & (out[f"{p}AllSurvived"].to_numpy() == 1)).astype(int)
         return out
 
     def _lookup(self, X: pd.DataFrame):
