@@ -12,7 +12,7 @@
 | Données externes | La liste complète des passagers (Encyclopedia Titanica, titanic3) donne la survie du test : l'utiliser revient à tricher. | Exclues |
 | Dataset d'origine | Titanic n'est pas une Playground Series ; le dataset d'origine (titanic3) contient les labels du test. | Exclu |
 | Notebook-only / limites | Pas de contrainte notebook-only. Soumissions manuelles (client Kaggle non configuré). | Limite de soumissions/jour à vérifier |
-| Veille | Top discussions et notebooks publics non relus. | À faire |
+| Veille | Notebooks Kaggle illisibles sans compte (rendu JavaScript) : seuls les titres sont vérifiés (Chris Deotte « Titanic using Name only » 0,81818 et « WCG+XGBoost » 0,84688 ; Gunes Evitan, Erik Bruin). Idée reprise de mémoire : groupes femmes-enfants (WCG), testée le 2026-11-28. | Partielle : configurer le client Kaggle (`kaggle kernels pull`) pour lire les notebooks |
 
 ### Bruit et mode bruit dominant
 
@@ -51,3 +51,5 @@ Chaque exécution de `02_baseline.ipynb` (modèles) et `03_variantes.ipynb` (var
 | `group_count_catboost` | 2026-11-28 | `63c9955` | Nouvelle référence : `GroupSize` retiré (`GroupSurvival` + `GroupCount`) | 0,840 | identique à `variante_sans_group_size` (+0,01 ± 0,11) | — | 0,78229 (−3 passagers sur les 3 prédictions changées ; bruit de différence ≈ 0,41 pt, seuil 0,83) | **Oui (référence)** : à égalité en CV, le plus simple |
 | `variante_titres_bruts` | 2026-11-28 | `8cbeb24` | Titres bruts (Dr, Rev, Col…) à la place de `Title` regroupé ; contre la nouvelle référence sans `GroupSize` | 0,839 | −0,13 ± 0,19 | 6 / 14 | — | Non (passagers `Rare` : 59 % bien classés contre 62 %) |
 | `variante_titre_rev` | 2026-11-28 | `96f18a7` | `Rev` (pasteurs) séparé de `Rare` dans `Title` ; contre la référence sans `GroupSize` | 0,840 | −0,09 ± 0,16 | 7 / 12 | — | Non (les 6 pasteurs du train déjà bien classés) |
+| `variante_wcg` | 2026-11-28 | `148e482` | Survie du groupe calculée sur les femmes et garçons seulement (woman-child-group), à la place de `GroupSurvival` | 0,842 | +0,17 ± 0,13 | 14 / 14 | — | Non (sous le seuil 0,29) |
+| `variante_wcg_en_plus` | 2026-11-28 | `148e482` | Survie du groupe femmes et garçons en plus de `GroupSurvival` | 0,842 | +0,16 ± 0,14 | 7 / 12 | — | Non (sous le seuil 0,31 ; 8 répétitions sur 10) |
