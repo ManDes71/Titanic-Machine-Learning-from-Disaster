@@ -76,6 +76,7 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`05_regression_prix.ipynb`](notebooks/05_regression_prix.ipynb) | Exploration hors compétition : régression du prix par personne, pour comprendre ce qui fixe `Fare` |
 | [`06_confirmation_plis.ipynb`](notebooks/06_confirmation_plis.ipynb) | Confirmation d'un gain limite sur un second jeu de plis indépendant |
 | [`07_validation_adversariale.ipynb`](notebooks/07_validation_adversariale.ipynb) | Train et test se ressemblent-ils ? Classifieur train contre test et tests colonne par colonne |
+| [`08_regle_wcg.ipynb`](notebooks/08_regle_wcg.ipynb) | Règle « femmes et enfants » sans modèle, comparée à CatBoost et soumise |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
