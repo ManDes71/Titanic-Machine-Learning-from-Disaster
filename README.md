@@ -151,7 +151,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | Soumission triviale : les femmes survivent, les hommes non | — | 0,76555 |
 | Régression logistique, mêmes features | 0,835 | — |
 | CatBoost avec features de groupe, dont `GroupSize` | 0,840 | **0,78947** |
-| **CatBoost avec features de groupe, sans `GroupSize` (référence actuelle)** | **0,840** | à soumettre |
+| **CatBoost avec features de groupe, sans `GroupSize` (référence actuelle)** | **0,840** | 0,78229 |
 
 Les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 point en validation croisée. Plusieurs idées intuitives ont été écartées parce que leur effet n'était pas démontrable, ou était négatif :
 - le prix par personne ;
@@ -168,7 +168,6 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- soumettre la nouvelle référence sans `GroupSize` ;
 - faire la veille des notebooks publics ;
 - faire une validation adversariale entre train et test.
 
