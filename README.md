@@ -120,7 +120,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | `FamilySize` | `SibSp` + `Parch` + 1 | Oui |
 | `IsAlone` | 1 si `FamilySize` = 1 | Oui |
 | `Group` | Identifiant du groupe : nom de famille, classe et billet (`Surname_Pclass_Ticket`) | Clé de groupe |
-| `GroupSize` | Nombre de passagers du groupe, comptés sur train + test | Oui (sans effet mesurable) |
+| `GroupSize` | Nombre de passagers du groupe, comptés sur train + test | Non (retiré le 2026-11-28 : sans effet mesurable) |
 | `GroupSurvival` | Taux de survie des **autres** membres du groupe vus à l'entraînement ; le taux global (0,38) si aucun n'est connu. Calculé dans chaque pli, en excluant le passager lui-même | Oui |
 | `GroupCount` | Nombre d'autres membres du groupe vus à l'entraînement, c'est-à-dire le nombre de valeurs sur lequel repose `GroupSurvival` | Oui |
 
@@ -150,7 +150,8 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | --- | --- | --- |
 | Soumission triviale : les femmes survivent, les hommes non | — | 0,76555 |
 | Régression logistique, mêmes features | 0,835 | — |
-| **CatBoost avec features de groupe (référence)** | **0,840** | **0,78947** |
+| CatBoost avec features de groupe, dont `GroupSize` | 0,840 | **0,78947** |
+| **CatBoost avec features de groupe, sans `GroupSize` (référence actuelle)** | **0,840** | à soumettre |
 
 Les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 point en validation croisée. Plusieurs idées intuitives ont été écartées parce que leur effet n'était pas démontrable, ou était négatif :
 - le prix par personne ;
@@ -167,7 +168,7 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- retirer `GroupSize`, qui n'apporte rien ;
+- soumettre la nouvelle référence sans `GroupSize` ;
 - faire la veille des notebooks publics ;
 - faire une validation adversariale entre train et test.
 
