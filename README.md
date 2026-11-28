@@ -75,6 +75,7 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`04_melange.ipynb`](notebooks/04_melange.ipynb) | Mélange de modèles à poids fixé, jugé contre chacun de ses membres |
 | [`05_regression_prix.ipynb`](notebooks/05_regression_prix.ipynb) | Exploration hors compétition : régression du prix par personne, pour comprendre ce qui fixe `Fare` |
 | [`06_confirmation_plis.ipynb`](notebooks/06_confirmation_plis.ipynb) | Confirmation d'un gain limite sur un second jeu de plis indépendant |
+| [`07_validation_adversariale.ipynb`](notebooks/07_validation_adversariale.ipynb) | Train et test se ressemblent-ils ? Classifieur train contre test et tests colonne par colonne |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -168,8 +169,7 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- faire la veille des notebooks publics ;
-- faire une validation adversariale entre train et test.
+- faire la veille des notebooks publics.
 
 **Limites :**
 - **Les scores en tête du classement ne sont pas comparables.** Ils viennent souvent des listes de passagers publiées ailleurs, qui contiennent les réponses. Ces données externes sont volontairement exclues.

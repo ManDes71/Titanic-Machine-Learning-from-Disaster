@@ -51,6 +51,7 @@ Le package `disaster_titanic` est installé en mode éditable, donc importable d
 - `notebooks/03_variantes.ipynb` rejoue chaque variante de features (une seule modification par rapport à la référence) sur les plis de `folds.csv`, la compare à la référence en gain apparié et McNemar, et crée un run MLflow `variante_<nom>` par variante. Une nouvelle idée de feature s'ajoute à son dictionnaire `VARIANTS`, puis au journal de `NOTES.md`.
 - `notebooks/04_melange.ipynb` teste les mélanges de modèles : il réévalue les membres avec `run_cv`, moyenne leurs probabilités hors pli avec un poids fixé à l'avance (`blend`), juge le mélange en gain apparié contre chaque membre et crée un run MLflow `melange_<nom>`.
 - `notebooks/06_confirmation_plis.ipynb` confirme un gain limite sur un second jeu de plis indépendant (`make_folds` avec une autre graine, en mémoire, sans toucher `folds.csv`), avec une règle de décision écrite avant l'exécution. Un gain juste au-dessus du seuil après plusieurs variantes jugées sur les mêmes plis doit passer par là avant d'être adopté.
+- `notebooks/07_validation_adversariale.ipynb` vérifie que train et test se ressemblent (AUC 0,515, repère au hasard 0,500 : pas de dérive). `05_regression_prix.ipynb` est une exploration hors compétition (prix par personne).
 
 ## Conventions
 
