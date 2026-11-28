@@ -72,6 +72,7 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`01_eda.ipynb`](notebooks/01_eda.ipynb) | Exploration : survie par classe, sexe et âge, titre, taille de groupe, port, prix du billet |
 | [`02_baseline.ipynb`](notebooks/02_baseline.ipynb) | Comparaison de quatre modèles, test du seuil de décision, soumission Kaggle, export Power BI |
 | [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) | Chaque idée de feature comparée à la référence, avec un run MLflow par variante |
+| [`04_melange.ipynb`](notebooks/04_melange.ipynb) | Mélange de modèles à poids fixé, jugé contre chacun de ses membres |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -99,7 +100,7 @@ Les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 poi
 - l'indicateur de cabine connue ;
 - un seuil de décision autre que 0,5.
 
-Une variante, la régression logistique avec groupes de tickets, que le classement Kaggle semblait condamner, est en fait à égalité dans les marges de bruit. Le détail est dans [NOTES.md](NOTES.md).
+Une variante, la régression logistique avec groupes de tickets, que le classement Kaggle semblait condamner, est en fait à égalité dans les marges de bruit. La mélanger avec CatBoost n'apporte rien : le mélange fait significativement moins bien qu'elle seule. Le détail est dans [NOTES.md](NOTES.md).
 
 ## Pour aller plus loin
 
@@ -109,7 +110,7 @@ Une variante, la régression logistique avec groupes de tickets, que le classeme
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- tester un mélange de CatBoost et de la régression logistique avec groupes de tickets ;
+- confirmer sur un second jeu de plis le gain limite de la régression logistique avec groupes de tickets sur CatBoost ;
 - retirer `GroupSize`, qui n'apporte rien ;
 - faire la veille des notebooks publics ;
 - faire une validation adversariale entre train et test.
