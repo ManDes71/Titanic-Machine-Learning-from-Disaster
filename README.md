@@ -73,6 +73,7 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`02_baseline.ipynb`](notebooks/02_baseline.ipynb) | Comparaison de quatre modèles, test du seuil de décision, soumission Kaggle, export Power BI |
 | [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) | Chaque idée de feature comparée à la référence, avec un run MLflow par variante |
 | [`04_melange.ipynb`](notebooks/04_melange.ipynb) | Mélange de modèles à poids fixé, jugé contre chacun de ses membres |
+| [`05_regression_prix.ipynb`](notebooks/05_regression_prix.ipynb) | Exploration hors compétition : régression du prix par personne, pour comprendre ce qui fixe `Fare` |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -86,6 +87,61 @@ Une nouvelle idée suit toujours le même circuit :
 3. Exécuter le notebook.
 4. Lire le gain apparié.
 5. Noter la décision dans `NOTES.md`.
+
+## Lexique des colonnes
+
+Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI (`exports/donnees_modele.csv`, écrit par la dernière section de `02_baseline.ipynb`). La colonne « Modèle » indique si la référence CatBoost l'utilise.
+
+### Colonnes d'origine (CSV Kaggle)
+
+| Colonne | Signification | Modèle |
+| --- | --- | --- |
+| `PassengerId` | Identifiant du passager : 1 à 891 pour le train, 892 à 1309 pour le test | Non |
+| `Survived` | Cible : 1 = a survécu, 0 = décédé. Absente du test | Cible |
+| `Pclass` | Classe du billet : 1, 2 ou 3 | Oui |
+| `Name` | Nom complet, au format « Nom, Titre. Prénoms (nom de jeune fille) "surnom" » | Via `Surname` et `Title` |
+| `Sex` | Sexe : `male` ou `female` | Oui |
+| `Age` | Âge en années, fractionnaire pour les bébés ; manquant pour 20 % des passagers, imputé par la médiane dans le pipeline | Oui |
+| `SibSp` | Nombre de frères, sœurs et conjoints à bord | Oui |
+| `Parch` | Nombre de parents et d'enfants à bord | Oui |
+| `Ticket` | Numéro du billet, parfois avec un préfixe (`PC`, `STON/O2.`…) ; un même billet peut couvrir plusieurs passagers, de noms différents | Via les groupes |
+| `Fare` | Prix **du billet entier** en livres sterling (et non de la place), converti en décimal depuis les livres, shillings et pence ; 0 pour quelques invités et employés de compagnies maritimes | Oui |
+| `Cabin` | Numéro(s) de cabine, par exemple `C85` ou `C23 C25 C27` ; manquant pour 77 % des passagers du train, surtout connu en 1ʳᵉ classe | Non |
+| `Embarked` | Port d'embarquement : `S` = Southampton, `C` = Cherbourg, `Q` = Queenstown | Oui |
+
+### Colonnes construites (`features.py`, `transformers.py`)
+
+| Colonne | Signification | Modèle |
+| --- | --- | --- |
+| `Jeu` | `train` ou `test` (export seulement) | Non |
+| `Surname` | Nom de famille, la partie de `Name` avant la virgule | Clé de groupe |
+| `Title` | Titre extrait de `Name` : `Mr`, `Mrs`, `Miss`, `Master` (garçon), ou `Rare` (Dr, Rev, Col, Lady…) ; `Mlle` et `Ms` deviennent `Miss`, `Mme` devient `Mrs` | Oui |
+| `FamilySize` | `SibSp` + `Parch` + 1 | Oui |
+| `IsAlone` | 1 si `FamilySize` = 1 | Oui |
+| `Group` | Identifiant du groupe : nom de famille, classe et billet (`Surname_Pclass_Ticket`) | Clé de groupe |
+| `GroupSize` | Nombre de passagers du groupe, comptés sur train + test | Oui (sans effet mesurable) |
+| `GroupSurvival` | Taux de survie des **autres** membres du groupe vus à l'entraînement ; le taux global (0,38) si aucun n'est connu. Calculé dans chaque pli, en excluant le passager lui-même | Oui |
+| `GroupCount` | Nombre d'autres membres du groupe vus à l'entraînement, c'est-à-dire le nombre de valeurs sur lequel repose `GroupSurvival` | Oui |
+
+### Colonnes d'analyse (export seulement, testées ou descriptives)
+
+| Colonne | Signification | Modèle |
+| --- | --- | --- |
+| `TicketCount` | Nombre de passagers sur le même billet, train + test | Non |
+| `FarePerPerson` | `Fare` / `TicketCount` : le prix ramené par personne (testé puis écarté) | Non |
+| `Deck` | Pont, la lettre de la cabine (A en haut, puis B à G ; T = pont des embarcations) ; vide si la cabine est inconnue | Non |
+| `CabinNumber` | Numéro de la première cabine | Non |
+| `Side` | Côté du navire selon la parité du numéro : impair = tribord, pair = bâbord ; « les deux » pour des cabines de parités différentes | Non |
+| `TicketGroup` | Groupe de billets identiques ou **consécutifs** (même préfixe, même classe), plafonné à 11 passagers ; relie des proches de noms différents. `consec_<n>` pour un groupe formé par numéros, sinon le billet lui-même | Non (aide la régression logistique, pas CatBoost) |
+| `TicketGroupSize` | Nombre de passagers du `TicketGroup`, à ne pas confondre avec `TicketCount` | Non |
+
+### Prédictions (export seulement)
+
+| Colonne | Signification |
+| --- | --- |
+| `Proba_survie` | Probabilité de survie. Train : prédiction hors pli (par des modèles qui n'ont pas vu le passager), moyennée sur les 10 répétitions. Test : modèle final, celui de la soumission |
+| `Prediction` | 1 si `Proba_survie` ≥ 0,5 |
+| `Correcte` | 1 si `Prediction` = `Survived` ; vide pour le test |
 
 ## Résultats clés
 
