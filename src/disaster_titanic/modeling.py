@@ -15,7 +15,8 @@ from disaster_titanic.transformers import GroupSurvival
 RANDOM_STATE = 42
 N_SPLITS, N_REPEATS = 5, 10
 
-NUMERIC = ["Age", "Fare", "SibSp", "Parch", "FamilySize", "IsAlone", "Pclass", "GroupSize", "GroupSurvival", "GroupCount"]
+# GroupSize (taille du groupe sur train + test) a été retiré le 2026-11-28 : sans effet mesurable (+0,01 ± 0,11).
+NUMERIC = ["Age", "Fare", "SibSp", "Parch", "FamilySize", "IsAlone", "Pclass", "GroupSurvival", "GroupCount"]
 CATEGORICAL = ["Sex", "Embarked", "Title"]
 # Columns created inside the pipeline by GroupSurvival, so absent from the input data
 CREATED_IN_PIPELINE = ["GroupSurvival", "GroupCount"]
