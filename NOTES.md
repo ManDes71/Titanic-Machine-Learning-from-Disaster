@@ -39,6 +39,7 @@ Chaque exécution de `02_baseline.ipynb` (modèles) et `03_variantes.ipynb` (var
 | `group_size_count_catboost` | 2026-11-26 | `98a612b` (relancé le 2026-11-28) | `GroupSize` + `GroupSurvival` + `GroupCount` | 0,840 | référence | référence | **0,78947** | **Oui (référence)** |
 | `variante_fare_per_person_seul` | 2026-11-26 | `cb4b021` | `FarePerPerson` à la place de `Fare` | 0,835 | −0,49 ± 0,24 | 30 / 17 | — | Non |
 | `variante_fare_per_person` | 2026-11-26 | `cb4b021` | `FarePerPerson` en plus de `Fare` | 0,841 | +0,09 ± 0,21 | 17 / 16 | 0,77751 | Non |
+| `variante_fare_zero_mediane_classe` | 2026-11-28 | `28bf077` | `Fare` nuls (15 passagers du train) remplacés par la médiane des prix non nuls de la classe | 0,839 | −0,17 ± 0,14 | 14 / 6 | — | Non |
 | `variante_has_cabin` | 2026-11-26 | `cb4b021` | Indicateur cabine connue du passager | 0,837 | −0,36 ± 0,16 * | 19 / 9 | — | Non |
 | `variante_has_cabin_ticket` | 2026-11-26 | `cb4b021` | Cabine connue pour au moins un passager du ticket | 0,837 | −0,29 ± 0,14 | 17 / 8 | — | Non |
 | `variante_ticket_group` | 2026-11-26 | `cb4b021` | Groupes de tickets consécutifs (`TicketGroupSize` + second `GroupSurvival`), CatBoost | 0,840 | −0,04 ± 0,17 | 24 / 19 | — | Non |
