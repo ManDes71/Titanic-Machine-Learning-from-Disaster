@@ -76,8 +76,8 @@ lire sa propre étiquette (label) ; les hommes adultes ne figurent jamais dans l
 # WCGWomanAllDied	AllDied, mais seulement pour une femme
 # WCGBoyAllSurvived	AllSurvived, mais seulement pour un garçon
 # AllDied et AllSurvived sont calculés pour tout le monde, hommes adultes compris. 
-# C'est ce qui a fait échouer la logreg WCG dans votre notebook 09. Les deux colonnes restreintes ont été ajoutées 
-# pour corriger ce problème : le docstring le rappelle, avec le chiffre de 41 % de survie pour ces hommes en 1ʳᵉ classe.    
+# Donner AllSurvived tel quel à la régression logistique l'a fait échouer (notebook 09_regle_wcg_2) : elle l'appliquait
+# aussi aux hommes adultes. Les deux colonnes restreintes corrigent ce problème (voir le docstring de la classe).
     def _build(self, X: pd.DataFrame, sums: np.ndarray, counts: np.ndarray) -> pd.DataFrame:
         out = X.copy()
         with np.errstate(invalid="ignore", divide="ignore"):
