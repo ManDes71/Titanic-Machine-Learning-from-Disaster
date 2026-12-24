@@ -1,12 +1,13 @@
-"""Woman-Child-Group (WCG) features and rule, fitted inside CV folds.
+"""Variables et règle Woman-Child-Group (WCG), entraînées à l'intérieur des plis de validation croisée (CV folds).
 
-Idea (popularised by Chris Deotte on Kaggle): by default women survive and men die. Inside a
-family group, the fate of the *women and boys* (title "Master") is shared: a boy whose group's
-women and boys all survived tends to survive, a woman whose group's women and boys all died
-tends to die. Adult men are left out of the group statistics: their death says almost nothing,
-so including them (as `GroupSurvival` does) dilutes the signal.
+Idée (popularisée par Chris Deotte sur Kaggle) : par défaut, les femmes survivent et les hommes meurent. 
+Au sein d'un groupe familial, le sort des femmes et des garçons (titre « Master ») est partagé : 
+un garçon dont toutes les femmes et tous les garçons du groupe ont survécu a tendance à survivre ; 
+une femme dont toutes les femmes et tous les garçons du groupe sont morts a tendance à mourir. 
+Les hommes adultes sont exclus des statistiques de groupe : leur décès n'apporte quasiment aucune information, 
+donc les inclure (comme le fait GroupSurvival) dilue le signal.
 
-Requires the columns `Sex`, `Title` (see `features.add_name_parts`) and the group columns.
+Requiert les colonnes Sex, Title (voir features.add_name_parts) ainsi que les colonnes de groupe.
 """
 
 import numpy as np
@@ -14,40 +15,49 @@ import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
 
 from disaster_titanic.features import GROUP_COLUMNS
+# Exemple de colonnes de groupe : nom de famille, classe et billet
+# GROUP_COLUMNS = ["Surname", "Pclass", "Ticket"]
 
-
+# Renvoie `True` pour les femmes (filles comprises, puisqu'elles sont `female`) et pour les garçons, 
+# que l'on reconnaît au titre « Master ». Les hommes adultes (`Mr`, `Dr`, `Rev`…) ne comptent pas.
 def is_wcg(X: pd.DataFrame) -> np.ndarray:
     """True for women and boys (title Master): the members whose fate is shared in a group."""
     return ((X["Sex"] == "female") | (X["Title"] == "Master")).to_numpy()
 
 
-class WCGGroupSurvival(BaseEstimator, TransformerMixin):
-    """Add survival statistics of the *other women and boys* of a passenger's group.
+class WCGGroupSurvival(TransformerMixin, BaseEstimator):
+    """Ajoute les statistiques de survie des autres femmes et garçons du groupe d'un passager.
 
-    Adds:
-    - `<prefix>Count`: number of other women/boys of the group seen in `fit`;
-    - `<prefix>Survival`: their survival rate (NaN when `<prefix>Count` is 0, left to the model
-      or to `fill_value`);
-    - `<prefix>AllDied` / `<prefix>AllSurvived`: 1 when there is at least one such member and
-      all of them died / survived, whoever the passenger is (adult men included);
-    - `<prefix>WomanAllDied` / `<prefix>BoyAllSurvived`: the same flags restricted to the people
-      the WCG rule applies them to (women for `AllDied`, boys for `AllSurvived`). An additive model
-      fed `AllSurvived` also applies it to adult men, who mostly died even when their women and
-      children survived (41 % survival in 1st class in train).
+Ajoute :
 
-    `fit_transform` excludes a woman or boy from her/his own statistics (leave-one-out), so the
-    model cannot read its own label; adult men are never in the statistics, so nothing to
-    exclude. `transform` uses the full statistics learned in `fit`. Put it first in a Pipeline.
+<prefix>Count : nombre d'autres femmes/garçons du groupe vus pendant fit ;
+
+<prefix>Survival : leur taux de survie (NaN lorsque <prefix>Count vaut 0, laissé au modèle ou à fill_value) ;
+
+<prefix>AllDied / <prefix>AllSurvived : 1 lorsqu'il y a au moins un tel membre et que tous sont morts / ont survécu, 
+quel que soit le passager (hommes adultes compris) ;
+
+<prefix>WomanAllDied / <prefix>BoyAllSurvived : les mêmes indicateurs restreints aux personnes auxquelles la règle WCG 
+les applique (les femmes pour AllDied, les garçons pour AllSurvived). Un modèle additif alimenté par AllSurvived l'applique 
+également aux hommes adultes, qui sont pourtant majoritairement morts même lorsque leurs femmes et leurs enfants ont 
+survécu (41 % de survie en 1re classe dans le jeu d'entraînement).
+
+fit_transform exclut une femme ou un garçon de ses propres statistiques (leave-one-out), afin que le modèle ne puisse pas 
+lire sa propre étiquette (label) ; les hommes adultes ne figurent jamais dans les statistiques, il n'y a donc rien à exclure. transform utilise les statistiques complètes apprises pendant fit. À placer en premier dans un Pipeline.
     """
-
     def __init__(self, columns=tuple(GROUP_COLUMNS), prefix="WCG", fill_value=None):
         self.columns = columns
         self.prefix = prefix
         self.fill_value = fill_value
 
+# Les colonnes de GROUP_COLUMNS (par exemple nom de famille, classe, billet) sont concaténées en une clé unique, 
+# du genre "Andersson_3_347082". Deux passagers avec la même clé appartiennent au même groupe.  
     def _keys(self, X: pd.DataFrame) -> pd.Series:
         return X[list(self.columns)].astype(str).agg("_".join, axis=1).reset_index(drop=True)
 
+#Pour chaque groupe, on ne garde que les femmes et les garçons, et on retient :
+# sums_ : le nombre de survivants ;
+# counts_ : le nombre de membres femmes et garçons.    
     def fit(self, X: pd.DataFrame, y) -> "WCGGroupSurvival":
         y = pd.Series(np.asarray(y, dtype=float))
         mask = is_wcg(X)
@@ -55,6 +65,19 @@ class WCGGroupSurvival(BaseEstimator, TransformerMixin):
         self.sums_, self.counts_ = stats["sum"], stats["count"]
         return self
 
+# transform : appliquer les statistiques à de nouveaux passagers
+# Après avoir obtenu sums et counts via _lookup, _build ajoute les colonnes suivantes (préfixe WCG par défaut) :
+
+#Colonne	Signification
+# WCGCount	nombre d'autres femmes et garçons du groupe vus pendant fit
+# WCGSurvival	leur taux de survie (NaN si Count = 0, sauf si fill_value est renseigné)
+# WCGAllDied	1 si au moins un tel membre existe et que tous sont morts
+# WCGAllSurvived	1 si au moins un tel membre existe et que tous ont survécu
+# WCGWomanAllDied	AllDied, mais seulement pour une femme
+# WCGBoyAllSurvived	AllSurvived, mais seulement pour un garçon
+# AllDied et AllSurvived sont calculés pour tout le monde, hommes adultes compris. 
+# C'est ce qui a fait échouer la logreg WCG dans votre notebook 09. Les deux colonnes restreintes ont été ajoutées 
+# pour corriger ce problème : le docstring le rappelle, avec le chiffre de 41 % de survie pour ces hommes en 1ʳᵉ classe.    
     def _build(self, X: pd.DataFrame, sums: np.ndarray, counts: np.ndarray) -> pd.DataFrame:
         out = X.copy()
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -72,16 +95,19 @@ class WCGGroupSurvival(BaseEstimator, TransformerMixin):
         out[f"{p}BoyAllSurvived"] = (boy & (out[f"{p}AllSurvived"].to_numpy() == 1)).astype(int)
         return out
 
+# _lookup va chercher sums et counts par clé de groupe. Un groupe absent du train reçoit 0 et 0.
     def _lookup(self, X: pd.DataFrame):
         keys = self._keys(X)
         sums = keys.map(self.sums_).fillna(0).to_numpy(dtype=float)
         counts = keys.map(self.counts_).fillna(0).to_numpy(dtype=float)
         return sums, counts
 
+# transform applique _build sur les sums et counts obtenus via _lookup.
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
         sums, counts = self._lookup(X)
         return self._build(X, sums, counts)
 
+# fit_transform applique fit puis ajuste les sums et counts pour exclure l'observation courante avant d'appeler _build.
     def fit_transform(self, X: pd.DataFrame, y=None, **fit_params) -> pd.DataFrame:
         self.fit(X, y)
         sums, counts = self._lookup(X)
@@ -91,7 +117,11 @@ class WCGGroupSurvival(BaseEstimator, TransformerMixin):
         return self._build(X, sums, counts)
 
 
-class WCGRule(BaseEstimator, ClassifierMixin):
+# Vérifie si l'observation correspond à une femme ou à un garçon.
+# Renvoie un tableau booléen de la même longueur que `X`.
+# En héritant de BaseEstimator et ClassifierMixin, la classe respecte 
+# l'API scikit-learn (fit, predict, predict_proba, attribut classes_), ce qui permet de l'évaluer directement dans une boucle de validation croisée (run_cv).
+class WCGRule(ClassifierMixin, BaseEstimator):
     """The WCG rule alone, as a scikit-learn classifier (a baseline to beat).
 
     - adult men die;
@@ -100,14 +130,29 @@ class WCGRule(BaseEstimator, ClassifierMixin):
     Works with `run_cv` (fit on the training fold, predict on the validation fold).
     """
 
+# stocke les colonnes servant à identifier un groupe (par exemple nom de famille, classe et numéro de billet, 
+# concaténés en clé unique).
     def __init__(self, columns=tuple(GROUP_COLUMNS)):
         self.columns = columns
-
+# Pendant ce fit, la classe ne mémorise que les comptes et sommes de survivants des femmes et des garçons de chaque groupe
     def fit(self, X: pd.DataFrame, y) -> "WCGRule":
         self.wcg_ = WCGGroupSurvival(columns=self.columns, prefix="WCG").fit(X, y)
         self.classes_ = np.array([0, 1])
         return self
+    """
+appelle self.wcg_.transform(X) pour récupérer les drapeaux de groupe, initialise toutes les prédictions à 0 (décès par défaut),
+ puis applique trois règles :
 
+Hommes adultes : non touchés par les masques, ils restent donc à 0 (mort).
+
+Femmes (Sex == "female") : passent à 1 (survie) si WCGAllDied == 0. Autrement dit, une femme survit par défaut — 
+y compris si elle voyage seule ou si son groupe est absent du train (WCGCount == 0) — sauf si au moins 
+un autre membre femme/garçon de son groupe a été vu dans fit et que tous sont morts.
+
+Garçons (Title == "Master") : passent à 1 (survie) uniquement si WCGAllSurvived == 1. Par défaut un garçon est 
+prédit mort (0), sauf si au moins une femme/garçon de son groupe a été vue dans fit et que tous ont survécu.
+
+    """
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         f = self.wcg_.transform(X)
         female = (X["Sex"] == "female").to_numpy()
@@ -116,7 +161,8 @@ class WCGRule(BaseEstimator, ClassifierMixin):
         pred[female & (f["WCGAllDied"].to_numpy() == 0)] = 1
         pred[boy & (f["WCGAllSurvived"].to_numpy() == 1)] = 1
         return pred
-
+#renvoie des probabilités « dures » ([1.0, 0.0] ou [0.0, 1.0]) à partir de predict(X), afin de rester compatible 
+# avec les outils ou métriques qui appellent cette méthode.
     def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
         p = self.predict(X).astype(float)
         return np.column_stack([1 - p, p])

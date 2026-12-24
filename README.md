@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![uv](https://img.shields.io/badge/deps-uv-DE5FE9)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-pipeline-F7931E?logo=scikitlearn&logoColor=white)
-![CatBoost](https://img.shields.io/badge/model-CatBoost-FFCC00)
+![Modèle](https://img.shields.io/badge/mod%C3%A8le-r%C3%A9gression%20logistique-FFCC00)
 ![MLflow](https://img.shields.io/badge/tracking-MLflow-0194E2?logo=mlflow&logoColor=white)
 ![Statut](https://img.shields.io/badge/statut-en%20cours-yellow)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
@@ -48,7 +48,7 @@ CSV Kaggle ──► features.py (features sans cible, calculées sur train + te
 | Domaine | Outils |
 | --- | --- |
 | Langage et environnement | Python 3.11, [uv](https://docs.astral.sh/uv/) (`pyproject.toml` + `uv.lock`) |
-| Modélisation | scikit-learn (Pipeline, ColumnTransformer), CatBoost, XGBoost |
+| Modélisation | scikit-learn (Pipeline, ColumnTransformer, régression logistique) ; CatBoost et XGBoost comme repères |
 | Statistiques | SciPy (Student, test binomial exact pour McNemar) |
 | Suivi d'expériences | MLflow avec backend SQLite, tags git (commit, état non commité, diff) |
 | Exploration | Jupyter, pandas, matplotlib, seaborn |
@@ -71,13 +71,14 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | Notebook | Rôle |
 | --- | --- |
 | [`01_eda.ipynb`](notebooks/01_eda.ipynb) | Exploration : survie par classe, sexe et âge, titre, taille de groupe, port, prix du billet |
-| [`02_baseline.ipynb`](notebooks/02_baseline.ipynb) | Comparaison de quatre modèles, test du seuil de décision, soumission Kaggle, export Power BI |
-| [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) | Chaque idée de feature comparée à la référence, avec un run MLflow par variante |
+| [`02_baseline.ipynb`](notebooks/02_baseline.ipynb) | La référence face à quatre modèles repères, test du seuil de décision, soumission Kaggle, export Power BI |
+| [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) | Chaque idée de feature testée sur CatBoost (ancienne référence), avec un run MLflow par variante |
 | [`04_melange.ipynb`](notebooks/04_melange.ipynb) | Mélange de modèles à poids fixé, jugé contre chacun de ses membres |
 | [`05_regression_prix.ipynb`](notebooks/05_regression_prix.ipynb) | Exploration hors compétition : régression du prix par personne, pour comprendre ce qui fixe `Fare` |
 | [`06_confirmation_plis.ipynb`](notebooks/06_confirmation_plis.ipynb) | Confirmation d'un gain limite sur un second jeu de plis indépendant |
 | [`07_validation_adversariale.ipynb`](notebooks/07_validation_adversariale.ipynb) | Train et test se ressemblent-ils ? Classifieur train contre test et tests colonne par colonne |
 | [`08_regle_wcg.ipynb`](notebooks/08_regle_wcg.ipynb) | Règle « femmes et enfants » sans modèle, comparée à CatBoost et soumise |
+| [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) | De la règle à la régression logistique WCG, devenue la référence : versions non restreinte puis restreinte, avec soumissions |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -86,10 +87,10 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db      # consulter les ru
 ```
 
 Une nouvelle idée suit toujours le même circuit :
-1. L'ajouter au dictionnaire `VARIANTS` de `03_variantes.ipynb`.
-2. Committer.
-3. Exécuter le notebook.
-4. Lire le gain apparié.
+1. L'écrire comme **une seule modification** d'un modèle existant : de la référence (`make_reference()` dans `modeling.py`), ou de CatBoost dans le dictionnaire `VARIANTS` de `03_variantes.ipynb`.
+2. Committer, puis exécuter le notebook : le run MLflow est rattaché au commit.
+3. Lire le gain apparié sur `folds.csv`. Un gain juste au-dessus du seuil se confirme sur un second jeu de plis (`06_confirmation_plis.ipynb`).
+4. Avant une soumission, calculer le seuil au-delà duquel l'écart de score Kaggle sera significatif.
 5. Noter la décision dans `NOTES.md`.
 
 ## Lexique des colonnes
@@ -155,33 +156,46 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 
 | Modèle | Validation croisée (5 × 10) | Classement Kaggle |
 | --- | --- | --- |
-| Soumission triviale : les femmes survivent, les hommes non | — | 0,76555 |
-| Régression logistique, mêmes features | 0,835 | — |
-| CatBoost avec features de groupe, dont `GroupSize` | 0,840 | **0,78947** |
-| CatBoost avec features de groupe, sans `GroupSize` | 0,840 | 0,78229 |
+| Soumission triviale : les femmes survivent, les hommes non | 0,787 | 0,76555 |
+| CatBoost avec features de groupe (ancienne référence) | 0,840 | 0,78947 puis 0,78229 sans `GroupSize` |
 | Règle « femmes et enfants » seule, sans modèle | 0,837 | 0,79425 |
-| **Régression logistique WCG : sexe, classe, titre et deux exceptions (référence actuelle)** | **0,841** | **0,79425** |
+| Régression logistique WCG, exceptions appliquées à tous | 0,839 | 0,76315 |
+| **Régression logistique WCG : sexe, classe, titre et deux exceptions (référence)** | **0,841** | **0,79425** |
 
-Presque tout le signal tient au sexe et au sort du groupe femmes-enfants : une règle de deux exceptions fait 0,837 en validation croisée, et une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point). C'est elle qui sert de référence depuis le 2026-11-28 : à performance égale, le modèle le plus simple. Pour CatBoost, les features de groupe apportent un gain réel, mais modeste : +0,49 ± 0,17 point en validation croisée. Plusieurs idées intuitives ont été écartées parce que leur effet n'était pas démontrable, ou était négatif :
-- le prix par personne ;
+**Presque tout le signal tient au sexe et au sort du groupe femmes-enfants.** Une règle à deux exceptions (une femme meurt si toutes les femmes et tous les enfants de son groupe sont morts, un garçon survit s'ils ont tous survécu) fait 0,837 en validation croisée. Une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point) et obtient le meilleur score Kaggle. Elle sert de référence depuis le 2026-11-28 : à performance égale, le modèle le plus simple.
+
+**Le classement Kaggle a corrigé la validation croisée une fois.** Une première régression logistique WCG appliquait l'exception « tout le groupe a survécu » à tout le monde, hommes adultes compris. En validation croisée, l'erreur passait presque inaperçue (ces hommes survivent à 41 % en 1ʳᵉ classe dans le train), mais sur Kaggle elle a perdu 3,1 points face à la règle, au-delà du bruit calculé avant la soumission. Restreindre les exceptions aux femmes et aux garçons a corrigé le problème.
+
+**Un gain limite sur les mêmes plis n'est pas un gain.** Une régression logistique avec groupes de tickets battait CatBoost de 0,41 ± 0,17 point, juste au-dessus du seuil, après une dizaine de variantes essayées sur les mêmes plis. Sur un second jeu de plis indépendant, le gain tombe à +0,05 ± 0,21 : c'était un effet de sélection.
+
+**Idées écartées**, faute d'effet démontrable ou parce qu'elles dégradaient le modèle :
+- le prix par personne et le remplacement des prix nuls ;
 - l'indicateur de cabine connue ;
+- la taille du groupe (`GroupSize`) ;
+- les titres d'origine (Dr, Rev, Col…) au lieu de leur regroupement ;
+- le mélange de modèles ;
 - un seuil de décision autre que 0,5.
 
-Une variante, la régression logistique avec groupes de tickets, que le classement Kaggle semblait condamner, est en fait à égalité dans les marges de bruit. Elle semblait même battre CatBoost en validation croisée (+0,41 ± 0,17 point, juste au-dessus du seuil), mais ce gain disparaît sur un second jeu de plis indépendant (+0,05 ± 0,21) : il venait du découpage, après une dizaine de variantes essayées sur les mêmes plis. La mélanger avec CatBoost n'apporte rien non plus. Le détail est dans [NOTES.md](NOTES.md).
+**Contrôles :**
+- La validation adversariale ne distingue pas le train du test (AUC 0,515, contre 0,500 au hasard) : la validation croisée représente bien le test.
+- Les écarts entre soumissions sont jugés contre leur bruit de différence : sur 29 passagers différents, il faut plus de 2,6 points d'écart pour conclure.
 
 ## Pour aller plus loin
 
 - [NOTES.md](NOTES.md) contient le cadrage de la compétition, le calcul du bruit et le journal complet des expériences : commit, gain apparié, McNemar, score Kaggle et décision.
+- [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) retrace le passage de la règle WCG à la référence actuelle.
 - [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) contient les conclusions variante par variante.
 
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- faire la veille des notebooks publics.
+- terminer la veille des notebooks publics : ils ne sont lisibles qu'avec la CLI Kaggle configurée (`kaggle kernels pull`) ;
+- tester les prochaines idées comme modifications de la référence, par exemple l'âge pour distinguer les enfants de sexe masculin sans le titre `Master`.
 
 **Limites :**
 - **Les scores en tête du classement ne sont pas comparables.** Ils viennent souvent des listes de passagers publiées ailleurs, qui contiennent les réponses. Ces données externes sont volontairement exclues.
-- **Le classement ne départage pas les variantes.** La compétition n'a pas de classement privé révélé, et les gains entre variantes (0,3 à 0,5 point) sont plus petits que le bruit du classement.
+- **Le classement ne départage pas les variantes proches.** La compétition n'a pas de classement privé révélé, et les gains entre variantes (0,3 à 0,5 point) sont plus petits que le bruit du classement (environ ± 2 points).
+- **La validation croisée est un peu optimiste.** Les modèles et les variantes ont été choisis sur les mêmes plis, et la référence actuelle a aussi été orientée par un score Kaggle.
 - **La part du test utilisée pour le classement public n'est pas confirmée.** Le bruit est calculé sur les 418 passagers.
 - **Les données Kaggle ne sont pas redistribuées dans le dépôt.**
 
