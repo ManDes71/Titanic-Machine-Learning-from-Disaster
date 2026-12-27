@@ -177,13 +177,31 @@ Restait à savoir si ce gain était réel. J'ai d'abord refait la comparaison su
 
 J'ai donc ajouté un second contrôle : tirer au hasard des groupes entiers de passagers, 5 000 fois, et recalculer le gain à chaque tirage. Les billets consécutifs seuls échouent, leur gain allant de −0,6 à +2,2 points. La version finale passe, de +0,2 à +2,4 points. La fourchette est large, mais elle reste au-dessus de zéro.
 
-Et Kaggle ? 0,79665, mon meilleur score. Par rapport à la référence précédente, sept prédictions changent : quatre justes, trois fausses. Un seul passager d'écart, donc rien à en conclure. Cette fois, c'est la validation croisée qui a décidé.
+Et Kaggle ? 0,79665, mon meilleur score à ce stade. Par rapport à la référence précédente, sept prédictions changent : quatre justes, trois fausses. Un seul passager d'écart, donc rien à en conclure. Cette fois, c'est la validation croisée qui a décidé.
 
-Le notebook de Chris Deotte affiche 0,847, bien plus haut. Une partie de l'écart vient de son modèle : il ajoute à la règle un XGBoost consacré aux femmes qui voyagent seules. Mais les deux scores ne se comparent pas directement. Les siens tombent tous sur des multiples de 1/209, comme si le classement ne portait alors que sur la moitié du test. Les miens portent sur les 418 passagers.
+## 6. Le score qui me contredit
+
+Restait à me mesurer à l'auteur de la règle. Le notebook de Chris Deotte affiche 0,847 sur Kaggle, grâce à un XGBoost ajouté pour les femmes qui voyagent seules. Pour sa règle seule, il annonce 0,833. J'ai réécrit cette règle en Python et vérifié que je retrouvais ses nombres : 80 groupes, 8 garçons sauvés et 14 femmes condamnées dans le jeu de test. Puis je l'ai évaluée comme mes propres modèles.
+
+| | Validation croisée | Kaggle |
+| --- | --- | --- |
+| Mon modèle de référence | **0,852** | 0,79665 |
+| La règle de Chris Deotte | 0,839 | **0,81339** |
+
+Ma validation croisée la donnait perdante. Kaggle la met devant. Les deux ne diffèrent que sur neuf passagers du test, et sa règle a raison sur huit. L'écart, 1,67 point, dépasse le seuil de 1,44 que j'avais calculé avant l'envoi. Je ne peux donc pas l'écarter d'un revers de main en parlant de bruit.
+
+Qui croire ? Aucune des deux mesures n'est neutre.
+
+- **La validation croisée flatte mon modèle.** Je l'ai choisi après avoir comparé plusieurs définitions du groupe sur les mêmes passagers.
+- **Kaggle flatte sa règle.** Il l'a mise au point en regardant ses scores. Ceux-ci tombent tous sur des multiples de 1/209, comme si le classement ne portait alors que sur la moitié du test. Sur les 418 passagers, sa règle passe de 0,833 à 0,813.
+
+Ce score m'a tout de même soufflé une piste : ses groupes exigent le même prix et le même port, pas les miens. J'ai ajouté ces deux conditions à mes billets consécutifs, en fixant la règle de décision avant de lancer. Résultat : 0,65 point de moins en validation croisée, et le même 0,79665 sur Kaggle. La piste ne se confirme pas.
+
+J'ai donc gardé ma référence. Non parce que je suis certain qu'elle est meilleure : je le suis moins qu'avant. Mais en changer pour neuf passagers reviendrait à laisser le classement choisir à ma place, ce que tout ce travail cherchait à éviter.
 
 ## Ce que j'en retiens
 
-Le modèle final est toujours une régression logistique à cinq variables. Il dépasse maintenant CatBoost de 1,2 point en validation croisée. Ce n'est pas un algorithme plus puissant qui a fait la différence, mais une meilleure réponse à la question « qui voyageait avec qui ? ».
+Le modèle final est toujours une régression logistique à cinq variables. Il dépasse CatBoost de 1,2 point en validation croisée. Au classement, une règle sans aucun modèle fait pourtant mieux que lui. Ce n'est pas un algorithme plus puissant qui a fait la différence, mais une meilleure réponse à la question « qui voyageait avec qui ? ».
 
 Quatre réflexes me resteront.
 
@@ -195,6 +213,6 @@ Quatre réflexes me resteront.
 
 **Lire les erreurs avant de changer de modèle.** Le dernier progrès du projet est venu d'une liste de passagères mal prédites, pas d'un réglage.
 
-Tout n'est pas réglé. L'idée des billets est née de l'examen des erreurs sur ces mêmes passagers : le gain réel est sans doute plus petit que celui que je mesure. Et pour les 93 femmes de 3ᵉ classe sans famille connue, l'erreur est passée de 41 % à 30 %, mais 54 d'entre elles n'ont toujours ni famille ni billet voisin auxquels se raccrocher. Rien ne garantit que les données disponibles permettent de les départager.
+Tout n'est pas réglé. Ma validation croisée et Kaggle ne sont pas d'accord sur la meilleure façon de former les groupes, et je n'ai pas de troisième jeu de données pour trancher. L'idée des billets est née de l'examen des erreurs sur ces mêmes passagers : le gain réel est sans doute plus petit que celui que je mesure. Et pour les 93 femmes de 3ᵉ classe sans famille connue, l'erreur est passée de 41 % à 30 %, mais 54 d'entre elles n'ont toujours ni famille ni billet voisin auxquels se raccrocher. Rien ne garantit que les données disponibles permettent de les départager.
 
 La prochaine fois qu'un score tombe plus bas que prévu, résistez à l'envie de changer d'algorithme. Regardez d'abord les lignes sur lesquelles deux modèles ne sont pas d'accord. Elles sont souvent moins nombreuses qu'on ne le craint, et elles disent où chercher.

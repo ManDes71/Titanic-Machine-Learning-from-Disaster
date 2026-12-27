@@ -82,6 +82,8 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) | De la règle à la régression logistique WCG : versions non restreinte puis restreinte, avec soumissions |
 | [`11_definitions_groupe.ipynb`](notebooks/11_definitions_groupe.ipynb) | Cinq autres définitions du groupe femmes-enfants, avec un tirage par groupes de passagers |
 | [`12_famille_puis_billets.ipynb`](notebooks/12_famille_puis_billets.ipynb) | La famille d'abord, les billets consécutifs à défaut : la référence actuelle |
+| [`13_groupe_deotte.ipynb`](notebooks/13_groupe_deotte.ipynb) | La définition du groupe et la règle de Chris Deotte face à la référence : meilleur score Kaggle, moins bonne en validation croisée |
+| [`14_billets_stricts.ipynb`](notebooks/14_billets_stricts.ipynb) | Billets consécutifs au même prix et au même port : testés puis écartés |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -165,11 +167,14 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | Régression logistique WCG, exceptions appliquées à tous | 0,839 | 0,76315 |
 | Régression logistique WCG : sexe, classe, titre et deux exceptions (référence précédente) | 0,841 | 0,79425 |
 | Même modèle, groupe = billets consécutifs seulement | 0,848 | 0,79425 |
-| **Même modèle, groupe = famille, ou à défaut billets consécutifs (référence)** | **0,852** | **0,79665** |
+| **Même modèle, groupe = famille, ou à défaut billets consécutifs (référence)** | **0,852** | 0,79665 |
+| Règle de [Chris Deotte](https://www.kaggle.com/code/cdeotte/titanic-wcg-xgboost-0-84688), réécrite en Python, sans modèle | 0,839 | **0,81339** |
 
 **Presque tout le signal tient au sexe et au sort du groupe femmes-enfants.** Une règle à deux exceptions (une femme meurt si toutes les femmes et tous les enfants de son groupe sont morts, un garçon survit s'ils ont tous survécu) fait 0,837 en validation croisée. Une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point) : à performance égale, elle l'a remplacé comme référence le 2026-11-28.
 
 **Mieux définir le groupe a rapporté plus que changer de modèle.** Beaucoup de femmes de 3ᵉ classe voyageaient sans famille connue, mais avec des proches dont le billet se suit. Utiliser ces billets seulement quand la famille est inconnue fait gagner 1,16 ± 0,10 point sur `folds.csv` et 1,33 ± 0,07 sur un second jeu de plis. En tirant au hasard des groupes entiers de passagers, le gain reste positif (intervalle à 95 % : +0,24 à +2,42). C'est la référence depuis le 2026-12-27. Sur Kaggle, elle ne gagne qu'un passager net : c'est la validation croisée qui a décidé.
+
+**Kaggle et la validation croisée se contredisent sur un point, et ce n'est pas tranché.** La règle de Chris Deotte, d'où vient l'idée des groupes femmes-enfants, perd 1,34 ± 0,13 point en validation croisée face à la référence, mais gagne 1,67 point sur Kaggle, au-delà du seuil de 1,44 calculé avant la soumission. Aucune des deux mesures n'est neutre : la référence a été choisie sur les passagers du train, et sa règle a été mise au point avec des scores Kaggle. La référence est gardée, car changer pour 9 passagers reviendrait à laisser le classement décider.
 
 **Le classement Kaggle a corrigé la validation croisée une fois.** Une première régression logistique WCG appliquait l'exception « tout le groupe a survécu » à tout le monde, hommes adultes compris. En validation croisée, l'erreur passait presque inaperçue (ces hommes survivent à 41 % en 1ʳᵉ classe dans le train), mais sur Kaggle elle a perdu 3,1 points face à la règle, au-delà du bruit calculé avant la soumission. Restreindre les exceptions aux femmes et aux garçons a corrigé le problème.
 
@@ -178,6 +183,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 **Idées écartées**, faute d'effet démontrable ou parce qu'elles dégradaient le modèle :
 - le prix par personne et le remplacement des prix nuls ;
 - l'indicateur de cabine connue ;
+- les billets consécutifs limités au même prix et au même port ;
 - la taille du groupe (`GroupSize`) ;
 - les titres d'origine (Dr, Rev, Col…) au lieu de leur regroupement ;
 - le mélange de modèles ;
@@ -196,14 +202,14 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 ## Roadmap et limites connues
 
 **Prochaines étapes :**
-- terminer la veille des notebooks publics : ils ne sont lisibles qu'avec la CLI Kaggle configurée (`kaggle kernels pull`) ;
+- poursuivre la veille des notebooks publics (celui de Chris Deotte est lu et sa règle testée) : ils se téléchargent à la main ou avec la CLI Kaggle ;
 - tester les prochaines idées comme modifications de la référence, par exemple l'âge pour distinguer les enfants de sexe masculin sans le titre `Master`.
 
 **Limites :**
 - **Les scores en tête du classement ne sont pas comparables.** Ils viennent souvent des listes de passagers publiées ailleurs, qui contiennent les réponses. Ces données externes sont volontairement exclues.
 - **Le classement ne départage pas les variantes proches.** La compétition n'a pas de classement privé révélé, et les gains entre variantes (0,3 à 0,5 point) sont plus petits que le bruit du classement (environ ± 2 points).
 - **La validation croisée est un peu optimiste.** Les modèles et les variantes ont été choisis sur les mêmes plis, et la définition du groupe de la référence vient de l'analyse des erreurs sur ces mêmes passagers : son gain réel est sans doute inférieur à celui mesuré.
-- **La part du test utilisée pour le classement public n'est pas confirmée.** Le bruit est calculé sur les 418 passagers.
+- **Les scores publiés il y a quelques années ne se comparent pas aux scores actuels.** Ceux du projet sont calculés sur les 418 passagers du test (0,79665 = 333 / 418). Ceux du notebook de Chris Deotte tombent sur des multiples de 1/209, sans doute la moitié du test.
 - **Les données Kaggle ne sont pas redistribuées dans le dépôt.**
 
 ## Licence et auteur
