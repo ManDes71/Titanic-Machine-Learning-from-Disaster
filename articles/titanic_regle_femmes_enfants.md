@@ -143,11 +143,43 @@ Une précision compte ici : j'ai trouvé cette erreur **grâce au score Kaggle**
 
 Un modèle linéaire ne devine pas à qui une variable s'adresse. C'est à nous de le lui dire.
 
+## 5. Quand la famille est inconnue
+
+La régression logistique restreinte est devenue mon modèle de référence. Elle faisait jeu égal avec CatBoost en validation croisée (0,841 contre 0,840), avec cinq variables seulement : à performance égale, je garde le modèle que je peux expliquer.
+
+J'ai ensuite regardé où elle se trompait. Un groupe ressortait : 93 femmes de 3ᵉ classe sans aucune autre femme ni aucun garçon connu dans leur famille. Faute d'indice, le modèle les faisait toutes survivre. 41 % d'entre elles sont mortes.
+
+Mary Mangan en fait partie. Personne d'autre ne porte son nom à bord, dans mes données. Mais son billet, le 364850, suit celui de John et Catherine Bourke (364849) et celui de Mary Bourke (364848). Des numéros qui se suivent suggèrent des billets achetés ensemble. Aucun des quatre n'a survécu.
+
+J'ai donc remplacé la famille par les **billets consécutifs** dans la définition du groupe. Le gain était net en validation croisée. Mais la méthode avait un défaut, visible sur une seule famille. Les quatre enfants Lefebre des données d'entraînement sont morts. Mais leur billet, le 4133, précède de peu ceux d'autres voyageuses, dont deux ont survécu. Le groupe n'était plus « entièrement mort », et le modèle sauvait Mme Lefebre, dans le jeu de test. Il oubliait une information sûre au profit d'une information vague.
+
+D'où la version finale : **la famille d'abord, les billets consécutifs seulement si la famille est inconnue**.
+
+```python
+known = family_counts > 0                               # quelqu'un d'autre de la famille est connu
+sums = np.where(known, family_sums, ticket_sums)
+counts = np.where(known, family_counts, ticket_counts)
+```
+
+Seul l'analyste change. Le juge et ses cinq variables restent les mêmes.
+
+| Définition du groupe | Validation croisée | Kaggle |
+| --- | --- | --- |
+| Famille (nom, classe, billet) | 0,841 | 0,79425 |
+| Billets consécutifs | 0,848 | 0,79425 |
+| **Famille, ou à défaut billets consécutifs** | **0,852** | **0,79665** |
+
+Restait à savoir si ce gain était réel. J'ai d'abord refait la comparaison sur un second jeu de découpages : le gain tenait, +1,3 point contre +1,2 sur le premier. Mais ce contrôle a une limite que j'avais négligée : **redécouper les mêmes passagers ne dit rien de ce qui se passerait avec d'autres passagers**. Un gain peut résister à tous les découpages et ne tenir qu'à quelques familles.
+
+J'ai donc ajouté un second contrôle : tirer au hasard des groupes entiers de passagers, 5 000 fois, et recalculer le gain à chaque tirage. Les billets consécutifs seuls échouent, leur gain allant de −0,6 à +2,2 points. La version finale passe, de +0,2 à +2,4 points. La fourchette est large, mais elle reste au-dessus de zéro.
+
+Et Kaggle ? 0,79665, mon meilleur score. Par rapport à la référence précédente, sept prédictions changent : quatre justes, trois fausses. Un seul passager d'écart, donc rien à en conclure. Cette fois, c'est la validation croisée qui a décidé.
+
 ## Ce que j'en retiens
 
-La régression logistique restreinte est devenue mon modèle de référence. Elle fait jeu égal avec CatBoost en validation croisée (0,841 contre 0,840), tient sur cinq variables, et chacune de ses décisions se lit dans ses coefficients. Au classement, elle passe devant, 0,794 contre 0,782, mais cet écart reste dans le bruit. Je ne l'ai pas choisie pour ce score : à performance égale, je garde le modèle que je peux expliquer.
+Le modèle final est toujours une régression logistique à cinq variables. Il dépasse maintenant CatBoost de 1,2 point en validation croisée. Ce n'est pas un algorithme plus puissant qui a fait la différence, mais une meilleure réponse à la question « qui voyageait avec qui ? ».
 
-Trois réflexes me resteront.
+Quatre réflexes me resteront.
 
 **Commencer par une règle.** Trois phrases obtenaient 0,837. Ce chiffre fixe le prix d'entrée : tout modèle plus complexe doit justifier ce qu'il ajoute.
 
@@ -155,6 +187,8 @@ Trois réflexes me resteront.
 
 **Se méfier des bonnes nouvelles fragiles.** Plus tôt dans le projet, un autre modèle dépassait CatBoost, de justesse, après une dizaine de variantes essayées sur les mêmes découpages. Sur des découpages neufs, son avance a presque disparu.
 
-Tout n'est pas réglé. Ma validation croisée reste optimiste, puisque j'ai fait mes choix sur les mêmes données, et un score Kaggle a orienté le dernier. Le jeu de test est petit. Et parmi les erreurs restantes, les plus prometteuses à réduire concernent les femmes de 3ᵉ classe voyageant sans groupe connu : 41 % d'entre elles sont mal prédites. C'est là que je chercherai ensuite, sans garantie que les données disponibles permettent de les départager.
+**Lire les erreurs avant de changer de modèle.** Le dernier progrès du projet est venu d'une liste de passagères mal prédites, pas d'un réglage.
+
+Tout n'est pas réglé. L'idée des billets est née de l'examen des erreurs sur ces mêmes passagers : le gain réel est sans doute plus petit que celui que je mesure. Et pour les 93 femmes de 3ᵉ classe sans famille connue, l'erreur est passée de 41 % à 30 %, mais 54 d'entre elles n'ont toujours ni famille ni billet voisin auxquels se raccrocher. Rien ne garantit que les données disponibles permettent de les départager.
 
 La prochaine fois qu'un score tombe plus bas que prévu, résistez à l'envie de changer d'algorithme. Regardez d'abord les lignes sur lesquelles deux modèles ne sont pas d'accord. Elles sont souvent moins nombreuses qu'on ne le craint, et elles disent où chercher.
