@@ -12,13 +12,15 @@ La cause tenait à une seule question : **à qui s'applique une variable ?** Pou
 
 Sur le Titanic, le sexe fait déjà l'essentiel du travail. Prédire que les femmes survivent et que les hommes meurent donne 0,787 en validation croisée. Toute la question est de savoir qui échappe à cette règle.
 
-La réponse se trouve dans les familles. Les femmes et les enfants d'un même groupe ont souvent partagé le même sort. D'où une règle popularisée sur Kaggle par Chris Deotte, dite *woman-child-group* :
+La réponse se trouve dans les familles. Les femmes et les enfants d'un même groupe ont souvent partagé le même sort. D'où une règle [popularisée sur Kaggle par Chris Deotte](https://www.kaggle.com/code/cdeotte/titanic-wcg-xgboost-0-84688), dite *woman-child-group* :
 
 1. Par défaut, les femmes survivent et les hommes meurent.
 2. Une femme meurt si toutes les autres femmes et tous les garçons de son groupe sont morts.
 3. Un garçon survit si toutes les autres femmes et tous les garçons de son groupe ont survécu.
 
 Un « groupe » réunit ici les passagers qui ont le même nom de famille, la même classe et le même billet. Les garçons se reconnaissent à leur titre, *Master*. Les hommes adultes ne comptent pas dans le sort du groupe : ils sont morts en grande majorité, et leur présence brouillerait le signal.
+
+Cette définition du groupe est la mienne. Celle de Chris Deotte est voisine, mais plus riche : elle ajoute le prix et le port d'embarquement, et accepte des billets qui ne diffèrent que par le dernier caractère.
 
 En code, la décision tient en trois lignes :
 
@@ -163,6 +165,8 @@ counts = np.where(known, family_counts, ticket_counts)
 
 Seul l'analyste change. Le juge et ses cinq variables restent les mêmes.
 
+L'idée de regarder au-delà du nom n'est pas nouvelle. Dans son notebook, Chris Deotte rattache déjà aux familles les nourrices et les proches qui voyagent sous un autre nom, à partir de billets presque identiques. Je ne l'ai lu qu'après avoir construit ma version. Les deux méthodes ne se recouvrent pas tout à fait : sur le test, ses groupes et les miens donnent neuf prédictions différentes.
+
 | Définition du groupe | Validation croisée | Kaggle |
 | --- | --- | --- |
 | Famille (nom, classe, billet) | 0,841 | 0,79425 |
@@ -174,6 +178,8 @@ Restait à savoir si ce gain était réel. J'ai d'abord refait la comparaison su
 J'ai donc ajouté un second contrôle : tirer au hasard des groupes entiers de passagers, 5 000 fois, et recalculer le gain à chaque tirage. Les billets consécutifs seuls échouent, leur gain allant de −0,6 à +2,2 points. La version finale passe, de +0,2 à +2,4 points. La fourchette est large, mais elle reste au-dessus de zéro.
 
 Et Kaggle ? 0,79665, mon meilleur score. Par rapport à la référence précédente, sept prédictions changent : quatre justes, trois fausses. Un seul passager d'écart, donc rien à en conclure. Cette fois, c'est la validation croisée qui a décidé.
+
+Le notebook de Chris Deotte affiche 0,847, bien plus haut. Une partie de l'écart vient de son modèle : il ajoute à la règle un XGBoost consacré aux femmes qui voyagent seules. Mais les deux scores ne se comparent pas directement. Les siens tombent tous sur des multiples de 1/209, comme si le classement ne portait alors que sur la moitié du test. Les miens portent sur les 418 passagers.
 
 ## Ce que j'en retiens
 
