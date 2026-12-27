@@ -22,3 +22,6 @@ data/*.csv
 
 # Sauvegardes manuelles
 *.zip
+
+# Notebook de Chris Deotte, gardé en local pour référence (travail d'un tiers)
+notebooks/titanic-wcg-xgboost-0-84688.ipynb
