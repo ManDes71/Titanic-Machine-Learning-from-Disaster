@@ -117,6 +117,42 @@ lire sa propre étiquette (label) ; les hommes adultes ne figurent jamais dans l
         return self._build(X, sums, counts)
 
 
+class FallbackWCGGroupSurvival(WCGGroupSurvival):
+    """Statistiques du groupe familial ; à défaut, celles du groupe de billets consécutifs.
+
+    Pour chaque passager, si le groupe `columns` contient une autre femme ou un autre garçon vu pendant fit, on utilise
+    son sort. Sinon seulement, on utilise celui du groupe `fallback_columns` (par défaut `TicketGroup`, à créer avant
+    avec features.add_ticket_group). Une famille connue n'est donc jamais mélangée à des inconnus dont le billet se suit.
+
+    Ajoute les mêmes colonnes que WCGGroupSurvival, avec la même exclusion du passager lui-même dans fit_transform.
+    """
+
+    def __init__(self, columns=tuple(GROUP_COLUMNS), fallback_columns=("TicketGroup",), prefix="WCG", fill_value=None):
+        super().__init__(columns=columns, prefix=prefix, fill_value=fill_value)
+        self.fallback_columns = fallback_columns
+
+    def fit(self, X: pd.DataFrame, y) -> "FallbackWCGGroupSurvival":
+        super().fit(X, y)
+        self.fallback_ = WCGGroupSurvival(columns=self.fallback_columns).fit(X, y)
+        return self
+
+    def _lookup(self, X: pd.DataFrame, own=None):
+        # own : survie du passager à retirer de ses propres groupes (None pour de nouveaux passagers)
+        sums, counts = super()._lookup(X)
+        fallback_sums, fallback_counts = self.fallback_._lookup(X)
+        if own is not None:
+            mask = is_wcg(X)
+            own_sums, own_counts = np.where(mask, own, 0.0), mask.astype(float)
+            sums, counts = sums - own_sums, counts - own_counts
+            fallback_sums, fallback_counts = fallback_sums - own_sums, fallback_counts - own_counts
+        known = counts > 0
+        return np.where(known, sums, fallback_sums), np.where(known, counts, fallback_counts)
+
+    def fit_transform(self, X: pd.DataFrame, y=None, **fit_params) -> pd.DataFrame:
+        self.fit(X, y)
+        return self._build(X, *self._lookup(X, own=np.asarray(y, dtype=float)))
+
+
 # Vérifie si l'observation correspond à une femme ou à un garçon.
 # Renvoie un tableau booléen de la même longueur que `X`.
 # En héritant de BaseEstimator et ClassifierMixin, la classe respecte 

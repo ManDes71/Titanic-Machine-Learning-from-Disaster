@@ -18,7 +18,7 @@ Le projet traite donc ce challenge comme un problème produit : **comment savoir
 
 ## Ce que fait le projet
 
-- **Exploite les groupes de voyageurs.** Les familles partagent souvent le même sort, surtout les femmes et les enfants. Le modèle de référence est une régression logistique de 5 variables : le sexe, la classe, le titre, et deux exceptions à « les femmes survivent, les hommes non » : une femme dont toutes les autres femmes et tous les enfants du groupe sont morts, un garçon dont ils ont tous survécu. Ces exceptions sont calculées sans laisser le modèle voir sa propre réponse (leave-one-out, recalculé dans chaque pli).
+- **Exploite les groupes de voyageurs.** Les familles partagent souvent le même sort, surtout les femmes et les enfants. Le modèle de référence est une régression logistique de 5 variables : le sexe, la classe, le titre, et deux exceptions à « les femmes survivent, les hommes non » : une femme dont toutes les autres femmes et tous les enfants du groupe sont morts, un garçon dont ils ont tous survécu. Le groupe est la famille ; si personne de la famille n'est connu, ce sont les passagers aux billets consécutifs. Ces exceptions sont calculées sans laisser le modèle voir sa propre réponse (leave-one-out, recalculé dans chaque pli).
 - **Évalue chaque idée sur une base stable.** On fait une validation croisée répétée (5 plis × 10 répétitions), avec des plis fixés dans un fichier : tous les modèles et toutes les variantes sont comparés sur les mêmes découpages.
 - **Décide avec des tests statistiques plutôt qu'au score affiché.**
   - Une variante n'est gardée que si son gain sur la référence, mesuré répétition par répétition, dépasse nettement son erreur type. Un test de McNemar complète l'analyse.
@@ -33,7 +33,8 @@ CSV Kaggle ──► features.py (features sans cible, calculées sur train + te
                  │
                  ▼
      Pipeline scikit-learn, réajusté dans chaque pli :
-     référence : WCGGroupSurvival (sort des femmes et enfants du groupe, leave-one-out)
+     référence : FallbackWCGGroupSurvival (sort des femmes et enfants de la famille,
+       ou à défaut des billets consécutifs, leave-one-out)
        → one-hot (sexe, classe, titre) + deux exceptions → régression logistique
      repères : GroupSurvival → imputation + standardisation + one-hot
        → CatBoost, XGBoost, random forest
@@ -78,7 +79,9 @@ kaggle competitions download -c titanic -p data && unzip data/titanic.zip -d dat
 | [`06_confirmation_plis.ipynb`](notebooks/06_confirmation_plis.ipynb) | Confirmation d'un gain limite sur un second jeu de plis indépendant |
 | [`07_validation_adversariale.ipynb`](notebooks/07_validation_adversariale.ipynb) | Train et test se ressemblent-ils ? Classifieur train contre test et tests colonne par colonne |
 | [`08_regle_wcg.ipynb`](notebooks/08_regle_wcg.ipynb) | Règle « femmes et enfants » sans modèle, comparée à CatBoost et soumise |
-| [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) | De la règle à la régression logistique WCG, devenue la référence : versions non restreinte puis restreinte, avec soumissions |
+| [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) | De la règle à la régression logistique WCG : versions non restreinte puis restreinte, avec soumissions |
+| [`11_definitions_groupe.ipynb`](notebooks/11_definitions_groupe.ipynb) | Cinq autres définitions du groupe femmes-enfants, avec un tirage par groupes de passagers |
+| [`12_famille_puis_billets.ipynb`](notebooks/12_famille_puis_billets.ipynb) | La famille d'abord, les billets consécutifs à défaut : la référence actuelle |
 
 ```bash
 uv run jupyter lab                                           # travailler dans notebooks/
@@ -89,7 +92,7 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db      # consulter les ru
 Une nouvelle idée suit toujours le même circuit :
 1. L'écrire comme **une seule modification** d'un modèle existant : de la référence (`make_reference()` dans `modeling.py`), ou de CatBoost dans le dictionnaire `VARIANTS` de `03_variantes.ipynb`.
 2. Committer, puis exécuter le notebook : le run MLflow est rattaché au commit.
-3. Lire le gain apparié sur `folds.csv`. Un gain juste au-dessus du seuil se confirme sur un second jeu de plis (`06_confirmation_plis.ipynb`).
+3. Lire le gain apparié sur `folds.csv`. Un gain juste au-dessus du seuil se confirme sur un second jeu de plis (`06_confirmation_plis.ipynb`), et un tirage par groupes de passagers vérifie qu'il ne tient pas à quelques familles (`12_famille_puis_billets.ipynb`).
 4. Avant une soumission, calculer le seuil au-delà duquel l'écart de score Kaggle sera significatif.
 5. Noter la décision dans `NOTES.md`.
 
@@ -127,7 +130,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | `GroupSize` | Nombre de passagers du groupe, comptés sur train + test | Non (retiré le 2026-11-28 : sans effet mesurable) |
 | `GroupSurvival` | Taux de survie des **autres** membres du groupe vus à l'entraînement ; le taux global (0,38) si aucun n'est connu. Calculé dans chaque pli, en excluant le passager lui-même | Non (CatBoost : oui) |
 | `GroupCount` | Nombre d'autres membres du groupe vus à l'entraînement, c'est-à-dire le nombre de valeurs sur lequel repose `GroupSurvival` | Non (CatBoost : oui) |
-| `WCGCount` | Nombre d'autres **femmes et garçons** (`Master`) du groupe vus à l'entraînement ; les hommes adultes ne comptent pas (`wcg.py`) | Non |
+| `WCGCount` | Nombre d'autres **femmes et garçons** (`Master`) du groupe vus à l'entraînement ; les hommes adultes ne comptent pas (`wcg.py`). Le groupe est `Group` ou, si personne d'autre n'y est connu, `TicketGroup` ; de même pour les trois colonnes suivantes | Non |
 | `WCGSurvival` | Taux de survie de ces autres femmes et garçons ; vide s'il n'y en a aucun | Non |
 | `WCGWomanAllDied` | 1 pour une femme dont toutes les autres femmes et tous les garçons connus du groupe sont morts | Oui |
 | `WCGBoyAllSurvived` | 1 pour un garçon dont toutes les autres femmes et tous les garçons connus du groupe ont survécu | Oui |
@@ -141,7 +144,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | `Deck` | Pont, la lettre de la cabine (A en haut, puis B à G ; T = pont des embarcations) ; vide si la cabine est inconnue | Non |
 | `CabinNumber` | Numéro de la première cabine | Non |
 | `Side` | Côté du navire selon la parité du numéro : impair = tribord, pair = bâbord ; « les deux » pour des cabines de parités différentes | Non |
-| `TicketGroup` | Groupe de billets identiques ou **consécutifs** (même préfixe, même classe), plafonné à 11 passagers ; relie des proches de noms différents. `consec_<n>` pour un groupe formé par numéros, sinon le billet lui-même | Non (aide la régression logistique, pas CatBoost) |
+| `TicketGroup` | Groupe de billets identiques ou **consécutifs** (même préfixe, même classe), plafonné à 11 passagers ; relie des proches de noms différents. `consec_<n>` pour un groupe formé par numéros, sinon le billet lui-même | Clé de groupe, si la famille est inconnue |
 | `TicketGroupSize` | Nombre de passagers du `TicketGroup`, à ne pas confondre avec `TicketCount` | Non |
 
 ### Prédictions (export seulement)
@@ -160,9 +163,13 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 | CatBoost avec features de groupe (ancienne référence) | 0,840 | 0,78947 puis 0,78229 sans `GroupSize` |
 | Règle « femmes et enfants » seule, sans modèle | 0,837 | 0,79425 |
 | Régression logistique WCG, exceptions appliquées à tous | 0,839 | 0,76315 |
-| **Régression logistique WCG : sexe, classe, titre et deux exceptions (référence)** | **0,841** | **0,79425** |
+| Régression logistique WCG : sexe, classe, titre et deux exceptions (référence précédente) | 0,841 | 0,79425 |
+| Même modèle, groupe = billets consécutifs seulement | 0,848 | 0,79425 |
+| **Même modèle, groupe = famille, ou à défaut billets consécutifs (référence)** | **0,852** | **0,79665** |
 
-**Presque tout le signal tient au sexe et au sort du groupe femmes-enfants.** Une règle à deux exceptions (une femme meurt si toutes les femmes et tous les enfants de son groupe sont morts, un garçon survit s'ils ont tous survécu) fait 0,837 en validation croisée. Une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point) et obtient le meilleur score Kaggle. Elle sert de référence depuis le 2026-11-28 : à performance égale, le modèle le plus simple.
+**Presque tout le signal tient au sexe et au sort du groupe femmes-enfants.** Une règle à deux exceptions (une femme meurt si toutes les femmes et tous les enfants de son groupe sont morts, un garçon survit s'ils ont tous survécu) fait 0,837 en validation croisée. Une régression logistique de 5 variables égale CatBoost (+0,05 ± 0,12 point) : à performance égale, elle l'a remplacé comme référence le 2026-11-28.
+
+**Mieux définir le groupe a rapporté plus que changer de modèle.** Beaucoup de femmes de 3ᵉ classe voyageaient sans famille connue, mais avec des proches dont le billet se suit. Utiliser ces billets seulement quand la famille est inconnue fait gagner 1,16 ± 0,10 point sur `folds.csv` et 1,33 ± 0,07 sur un second jeu de plis. En tirant au hasard des groupes entiers de passagers, le gain reste positif (intervalle à 95 % : +0,24 à +2,42). C'est la référence depuis le 2026-12-27. Sur Kaggle, elle ne gagne qu'un passager net : c'est la validation croisée qui a décidé.
 
 **Le classement Kaggle a corrigé la validation croisée une fois.** Une première régression logistique WCG appliquait l'exception « tout le groupe a survécu » à tout le monde, hommes adultes compris. En validation croisée, l'erreur passait presque inaperçue (ces hommes survivent à 41 % en 1ʳᵉ classe dans le train), mais sur Kaggle elle a perdu 3,1 points face à la règle, au-delà du bruit calculé avant la soumission. Restreindre les exceptions aux femmes et aux garçons a corrigé le problème.
 
@@ -183,7 +190,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 ## Pour aller plus loin
 
 - [NOTES.md](NOTES.md) contient le cadrage de la compétition, le calcul du bruit et le journal complet des expériences : commit, gain apparié, McNemar, score Kaggle et décision.
-- [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) retrace le passage de la règle WCG à la référence actuelle.
+- [`09_regle_wcg_2.ipynb`](notebooks/09_regle_wcg_2.ipynb) puis [`12_famille_puis_billets.ipynb`](notebooks/12_famille_puis_billets.ipynb) retracent le passage de la règle WCG à la référence actuelle.
 - [`03_variantes.ipynb`](notebooks/03_variantes.ipynb) contient les conclusions variante par variante.
 
 ## Roadmap et limites connues
@@ -195,7 +202,7 @@ Toutes les colonnes manipulées par le projet, dans l'ordre de l'export Power BI
 **Limites :**
 - **Les scores en tête du classement ne sont pas comparables.** Ils viennent souvent des listes de passagers publiées ailleurs, qui contiennent les réponses. Ces données externes sont volontairement exclues.
 - **Le classement ne départage pas les variantes proches.** La compétition n'a pas de classement privé révélé, et les gains entre variantes (0,3 à 0,5 point) sont plus petits que le bruit du classement (environ ± 2 points).
-- **La validation croisée est un peu optimiste.** Les modèles et les variantes ont été choisis sur les mêmes plis, et la référence actuelle a aussi été orientée par un score Kaggle.
+- **La validation croisée est un peu optimiste.** Les modèles et les variantes ont été choisis sur les mêmes plis, et la définition du groupe de la référence vient de l'analyse des erreurs sur ces mêmes passagers : son gain réel est sans doute inférieur à celui mesuré.
 - **La part du test utilisée pour le classement public n'est pas confirmée.** Le bruit est calculé sur les 418 passagers.
 - **Les données Kaggle ne sont pas redistribuées dans le dépôt.**
 

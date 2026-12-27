@@ -1,8 +1,9 @@
 """Reference model and CatBoost baseline shared by the notebooks.
 
-Since 2026-11-28 the reference is `make_reference()`: a logistic regression on sex, class, title
-and the two exceptions of the woman-child-group rule (see `wcg.py`), equal to CatBoost in repeated
-CV and best public leaderboard score (0.79425). The CatBoost pipeline (`NUMERIC`, `CATEGORICAL`,
+The reference is `make_reference()`: a logistic regression on sex, class, title and the two
+exceptions of the woman-child-group rule (see `wcg.py`). Since 2026-12-27 the group is the family
+(surname, class, ticket) or, when no other member is known, the consecutive-ticket group: +1.16 ± 0.10
+points in repeated CV over the family group alone, best public leaderboard score (0.79665). The CatBoost pipeline (`NUMERIC`, `CATEGORICAL`,
 `make_pipeline`) stays as the baseline for the feature variants of `03_variantes.ipynb`.
 """
 
@@ -15,7 +16,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from disaster_titanic.features import GROUP_COLUMNS
 from disaster_titanic.transformers import GroupSurvival
-from disaster_titanic.wcg import WCGGroupSurvival
+from disaster_titanic.wcg import FallbackWCGGroupSurvival
 
 RANDOM_STATE = 42
 N_SPLITS, N_REPEATS = 5, 10
@@ -86,17 +87,21 @@ def make_ticket_logreg() -> Pipeline:
     return make_pipeline(LogisticRegression(max_iter=1000), TICKET_NUMERIC, CATEGORICAL, ticket_group_steps())
 
 
-# Reference model (since 2026-11-28): logistic regression with the restricted WCG exceptions
+# Reference model: logistic regression with the restricted WCG exceptions (since 2026-11-28),
+# family group then consecutive tickets (since 2026-12-27)
 REFERENCE_CATEGORICAL = ["Sex", "Pclass", "Title"]
 REFERENCE_FLAGS = ["WCGWomanAllDied", "WCGBoyAllSurvived"]
 REFERENCE_FEATURES = REFERENCE_CATEGORICAL + REFERENCE_FLAGS
-# Input columns: sex, title and the group keys (surname, class, ticket) used by WCGGroupSurvival
-REFERENCE_INPUT = list(dict.fromkeys(["Sex", "Title"] + GROUP_COLUMNS))
+# Input columns: sex, title and the group keys (surname, class, ticket, then TicketGroup: see features.add_ticket_group)
+REFERENCE_INPUT = list(dict.fromkeys(["Sex", "Title"] + GROUP_COLUMNS + ["TicketGroup"]))
 
 
-def make_reference() -> Pipeline:
-    """Reference model: `WCGGroupSurvival` (fitted in each fold), one-hot of sex, class and title,
+def make_reference(group_step=None) -> Pipeline:
+    """Reference model: group step (fitted in each fold), one-hot of sex, class and title,
     the two WCG exceptions passed through, then a logistic regression.
+
+    `group_step` defaults to `FallbackWCGGroupSurvival()`; pass `WCGGroupSurvival()` for the
+    reference used from 2026-11-28 to 2026-12-27 (family group only).
 
     `WCGWomanAllDied`: a woman whose group's other women and boys all died; `WCGBoyAllSurvived`:
     a boy whose group's other women and boys all survived. Restricting the flags to women / boys
@@ -106,4 +111,5 @@ def make_reference() -> Pipeline:
         ("cat", OneHotEncoder(handle_unknown="ignore"), REFERENCE_CATEGORICAL),
         ("wcg", "passthrough", REFERENCE_FLAGS),
     ])
-    return Pipeline([("wcg", WCGGroupSurvival()), ("prep", encode), ("clf", LogisticRegression(max_iter=1000))])
+    group_step = FallbackWCGGroupSurvival() if group_step is None else group_step
+    return Pipeline([("wcg", group_step), ("prep", encode), ("clf", LogisticRegression(max_iter=1000))])
