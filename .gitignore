@@ -23,5 +23,6 @@ data/*.csv
 # Sauvegardes manuelles
 *.zip
 
-# Notebook de Chris Deotte, gardé en local pour référence (travail d'un tiers)
+# Notebooks Kaggle d'autres auteurs, gardés en local pour référence
 notebooks/titanic-wcg-xgboost-0-84688.ipynb
+notebooks/surviving-the-titanic.ipynb
