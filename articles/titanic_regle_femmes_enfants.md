@@ -18,6 +18,8 @@ La réponse se trouve dans les familles. Les femmes et les enfants d'un même gr
 2. Une femme meurt si toutes les autres femmes et tous les garçons de son groupe sont morts.
 3. Un garçon survit si toutes les autres femmes et tous les garçons de son groupe ont survécu.
 
+Si l'on ne connaît le sort de personne d'autre dans le groupe, seule la première phrase s'applique.
+
 Un « groupe » réunit ici les passagers qui ont le même nom de famille, la même classe et le même billet. Les garçons se reconnaissent à leur titre, *Master*. Les hommes adultes ne comptent pas dans le sort du groupe : ils sont morts en grande majorité, et leur présence brouillerait le signal.
 
 Cette définition du groupe est la mienne. Celle de Chris Deotte est voisine, mais plus riche : elle ajoute le prix et le port d'embarquement, et accepte des billets qui ne diffèrent que par le dernier caractère.
@@ -38,7 +40,7 @@ pred[boy & (f["WCGAllSurvived"] == 1)] = 1        # garçons d'un groupe sauvé
 
 Les deux exceptions ne changent la prédiction que pour 14 des 418 passagers du test : 8 garçons sauvés et 6 femmes condamnées. Sur ces 14, 13 sont justes.
 
-Sans le moindre apprentissage statistique, la règle arrive à un tiers de point de CatBoost en validation croisée. Au classement, elle passe même devant, mais l'écart reste dans le bruit : je ne conclus pas qu'elle est meilleure. J'en retiens autre chose. Avant d'ajouter un modèle plus puissant, il faut savoir ce qu'une règle lisible obtient déjà, parce que c'est ce que le modèle devra justifier en plus.
+Sans modèle statistique, la règle arrive à un tiers de point de CatBoost en validation croisée. Au classement, elle passe même devant, mais l'écart reste dans le bruit : je ne conclus pas qu'elle est meilleure. J'en retiens autre chose. Avant d'ajouter un modèle plus puissant, il faut savoir ce qu'une règle lisible obtient déjà, parce que c'est ce que le modèle devra justifier en plus.
 
 Restait à faire mieux qu'elle. Mon idée : garder le signal qu'elle exploite, et laisser une régression logistique le combiner avec la classe et le titre. Encore fallait-il que le code permette de réutiliser ce signal sans le recopier.
 
@@ -121,7 +123,7 @@ J'avais donné à la régression logistique le sexe, la classe, le titre et deux
 
 Les deux soumissions ne différaient que sur 19 passagers, et la règle avait raison sur 16 d'entre eux. Ce petit nombre est une chance : on peut les regarder un par un. Tous étaient des hommes ou des garçons que le modèle faisait survivre.
 
-**Douze hommes de 1ʳᵉ classe.** Leur femme et leurs enfants avaient survécu : l'indicateur « tout le groupe a survécu » était donc allumé. La règle ne l'utilise que pour les garçons. La régression logistique, elle, ignore cette nuance : elle donne à l'indicateur un poids, le même pour tous. Un père en profite autant que son fils.
+**Douze hommes de 1ʳᵉ classe.** Toutes les femmes et tous les garçons connus de leur groupe avaient survécu : l'indicateur « tout le groupe a survécu » était donc allumé. La règle ne l'utilise que pour les garçons. La régression logistique, elle, ignore cette nuance : elle donne à l'indicateur un poids, le même pour tous. Un père en profite autant que son fils.
 
 **Sept garçons de 3ᵉ classe.** Aucun indicateur n'était allumé pour eux. Mais comme « tout le groupe a survécu » mélangeait pères et fils, il prédisait mal et recevait un poids faible (0,73). Le modèle compensait avec le titre *Master* (2,00), jusqu'à sauver des garçons dont il ne savait rien.
 
@@ -153,7 +155,7 @@ J'ai ensuite regardé où elle se trompait. Un groupe ressortait : 93 femmes de 
 
 Mary Mangan en fait partie. Personne d'autre ne porte son nom à bord, dans mes données. Mais son billet, le 364850, suit celui de John et Catherine Bourke (364849) et celui de Mary Bourke (364848). Des numéros qui se suivent suggèrent des billets achetés ensemble. Aucun des quatre n'a survécu.
 
-J'ai donc remplacé la famille par les **billets consécutifs** dans la définition du groupe. Le gain était net en validation croisée. Mais la méthode avait un défaut, visible sur une seule famille. Les quatre enfants Lefebre des données d'entraînement sont morts. Mais leur billet, le 4133, précède de peu ceux d'autres voyageuses, dont deux ont survécu. Le groupe n'était plus « entièrement mort », et le modèle sauvait Mme Lefebre, dans le jeu de test. Il oubliait une information sûre au profit d'une information vague.
+J'ai donc remplacé la famille par les **billets consécutifs** dans la définition du groupe. Le gain était net en validation croisée. Mais la méthode avait un défaut, qu'une famille suffit à montrer. Les quatre enfants Lefebre des données d'entraînement sont morts. Leur billet, le 4133, précède de peu ceux d'autres voyageuses, dont deux ont survécu. Le groupe n'était plus « entièrement mort », et le modèle sauvait Mme Lefebre, dans le jeu de test. Il oubliait une information sûre au profit d'une information vague.
 
 D'où la version finale : **la famille d'abord, les billets consécutifs seulement si la famille est inconnue**.
 
@@ -197,11 +199,11 @@ Qui croire ? Aucune des deux mesures n'est neutre.
 
 Ce score m'a tout de même soufflé une piste : ses groupes exigent le même prix et le même port, pas les miens. J'ai ajouté ces deux conditions à mes billets consécutifs, en fixant la règle de décision avant de lancer. Résultat : 0,65 point de moins en validation croisée, et le même 0,79665 sur Kaggle. La piste ne se confirme pas.
 
-J'ai donc gardé ma référence. Non parce que je suis certain qu'elle est meilleure : je le suis moins qu'avant. Mais en changer pour neuf passagers reviendrait à laisser le classement choisir à ma place, ce que tout ce travail cherchait à éviter.
+J'ai donc gardé ma référence. Non parce que je suis certain qu'elle est meilleure : je le suis moins qu'avant. À la section 4, Kaggle m'avait signalé une erreur dont j'ai pu trouver la cause. Ici, la seule cause que j'ai testée ne se confirme pas. En changer pour neuf passagers reviendrait à laisser le classement choisir à ma place, ce que tout ce travail cherchait à éviter.
 
 ## Ce que j'en retiens
 
-Le modèle final est toujours une régression logistique à cinq variables. Il dépasse CatBoost de 1,2 point en validation croisée. Au classement, une règle sans aucun modèle fait pourtant mieux que lui. Ce n'est pas un algorithme plus puissant qui a fait la différence, mais une meilleure réponse à la question « qui voyageait avec qui ? ».
+Le modèle final est toujours une régression logistique à cinq variables. Il dépasse CatBoost de 1,2 point en validation croisée. Ce n'est pas un algorithme plus puissant qui a fait la différence, mais une meilleure réponse à la question « qui voyageait avec qui ? ». Le classement le confirme à sa façon : le meilleur score y revient à une règle sans aucun modèle, qui forme les groupes autrement.
 
 Quatre réflexes me resteront.
 
@@ -218,3 +220,5 @@ Tout n'est pas réglé. Ma validation croisée et Kaggle ne sont pas d'accord su
 La prochaine fois qu'un score tombe plus bas que prévu, résistez à l'envie de changer d'algorithme. Regardez d'abord les lignes sur lesquelles deux modèles ne sont pas d'accord. Elles sont souvent moins nombreuses qu'on ne le craint, et elles disent où chercher.
 
 Le code, les notebooks et le journal complet des expériences sont [sur GitHub](https://github.com/ManDes71/Titanic-Machine-Learning-from-Disaster).
+
+J'ai travaillé avec Claude Code pour une partie du code et de la rédaction ; les choix et les vérifications sont les miens.
