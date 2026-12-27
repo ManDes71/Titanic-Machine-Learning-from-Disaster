@@ -57,7 +57,7 @@ CSV Kaggle ──► features.py (features sans cible, calculées sur train + te
 ## Installation
 
 ```bash
-git clone <url-du-dépôt> && cd disaster_titanic
+git clone https://github.com/ManDes71/Titanic-Machine-Learning-from-Disaster.git && cd Titanic-Machine-Learning-from-Disaster
 uv sync                  # installe les dépendances dans .venv
 ```
 

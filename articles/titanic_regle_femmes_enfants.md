@@ -216,3 +216,5 @@ Quatre réflexes me resteront.
 Tout n'est pas réglé. Ma validation croisée et Kaggle ne sont pas d'accord sur la meilleure façon de former les groupes, et je n'ai pas de troisième jeu de données pour trancher. L'idée des billets est née de l'examen des erreurs sur ces mêmes passagers : le gain réel est sans doute plus petit que celui que je mesure. Et pour les 93 femmes de 3ᵉ classe sans famille connue, l'erreur est passée de 41 % à 30 %, mais 54 d'entre elles n'ont toujours ni famille ni billet voisin auxquels se raccrocher. Rien ne garantit que les données disponibles permettent de les départager.
 
 La prochaine fois qu'un score tombe plus bas que prévu, résistez à l'envie de changer d'algorithme. Regardez d'abord les lignes sur lesquelles deux modèles ne sont pas d'accord. Elles sont souvent moins nombreuses qu'on ne le craint, et elles disent où chercher.
+
+Le code, les notebooks et le journal complet des expériences sont [sur GitHub](https://github.com/ManDes71/Titanic-Machine-Learning-from-Disaster).
