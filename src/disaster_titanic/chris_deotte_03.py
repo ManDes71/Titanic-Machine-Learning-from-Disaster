@@ -1,3 +1,17 @@
+"""Woman-Child-Group (WCG) et variables classiques, XGBoost avec recherche sur grille.
+
+Source de l'idée : Chris Deotte, notebooks Kaggle
+- « Titanic using Name only [0.81818] » : https://www.kaggle.com/code/cdeotte/titanic-using-name-only-0-81818
+- « Titanic WCG+XGBoost [0.84688] » : https://www.kaggle.com/code/cdeotte/titanic-wcg-xgboost-0-84688
+
+Modifications pour ce dépôt : chemins des fichiers, ordre d'héritage des transformateurs, évaluation sur folds.csv.
+  Les listes `n_estimators` et `max_depth` de la grille étaient vides dans le script généré : leurs valeurs ont été
+  choisies ici.
+
+Code généré par une IA à partir de cette idée, puis adapté : ce n'est pas le code de Chris Deotte.
+Licence : MIT, comme le reste du dépôt (voir LICENSE).
+"""
+
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
